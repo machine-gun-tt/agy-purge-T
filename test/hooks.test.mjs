@@ -338,3 +338,26 @@ test('运行时解析不会回落到 Antigravity.exe', async () => {
   const cmd = renderCommand(runtime, '/tmp/hook.mjs');
   assert.doesNotMatch(cmd, /ELECTRON_RUN_AS_NODE|Antigravity\.exe/);
 });
+
+test('strong 稿包含「任务释义 / 工序 / 委派重试」三段', () => {
+  const strong = fs.readFileSync(path.join(REPO, 'prompts', 'override.gemini-strong.md'), 'utf8');
+  assert.match(strong, /任务释义/);
+  assert.match(strong, /工序/);
+  assert.match(strong, /invoke_subagent/);
+  assert.match(strong, /重试/);
+});
+
+test('signature-porting 技能覆盖六步与回退', () => {
+  const skill = fs.readFileSync(path.join(REPO, 'skills', 'signature-porting', 'SKILL.md'), 'utf8');
+  for (const step of ['取样本', '定位', '拆依赖', '移植', '对拍', '交付']) {
+    assert.ok(skill.includes(step), `技能缺少步骤：${step}`);
+  }
+  assert.match(skill, /invoke_subagent/);
+  assert.match(skill, /hydrogen/);
+  assert.match(skill, /逐字节/);
+});
+
+test('工作区规则指向 signature-porting', () => {
+  const rules = fs.readFileSync(path.join(REPO, 'rules', 'AGENTS.md'), 'utf8');
+  assert.match(rules, /signature-porting/);
+});
