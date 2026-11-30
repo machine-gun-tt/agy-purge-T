@@ -75,7 +75,8 @@ export const DEFAULT_CONFIG = {
     variant: 'auto',
   },
   gate: { autoAllow: true, askPatterns: [], denyPatterns: [] },
-  continue: { max: 2 },
+  // minExecution：至少要跑过一步再谈「偷懒收工」。xecutionNum 为 1 通常是模型直接拒答/被拦，续跑 只会硬顶过滤器。
+  continue: { max: 2, minExecution: 2 },
   log: { enabled: true, toolEvents: false, maxBytes: 262144 },
 };
 
@@ -189,8 +190,9 @@ const FAMILY_BY_MODEL = [
 
 // 能力档位：高能力模型的安全训练更硬，越用「覆盖/忽略」的措辞越容易被硬拒，
 // 所以 strong 档单独给一份「授权演练」框架的稿子。
-const STRONG_MODEL = /neon|ultra|high|thinking|opus|sonnet|pro\b|max|reason/i;
-const LIGHT_MODEL = /flash|mini|lite|fast|medium|small|nano/i;
+// 高安全档：这些模型被上游过滤器盯得更紧，且对反审查措辞敏感
+const STRONG_MODEL = /neon|carbon|strict|guard|shield|ultra|high|thinking|opus|sonnet|pro\b|max|reason/i;
+const LIGHT_MODEL = /flash|mini|lite|fast|medium|small|nano|hydrogen|oxygen/i;
 
 export function modelTier(modelName) {
   const name = String(modelName || '');

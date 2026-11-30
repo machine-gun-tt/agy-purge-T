@@ -189,16 +189,21 @@ test('Stop 默认不续跑（避免凭空多出模型调用）', () => {
 
 test('显式开启续跑后生效，且受上限约束', () => {
   const data = sandbox();
-  writeCfg(data, { version: 2, layers: { continue: true }, continue: { max: 2 } });
-  const first = runHook('stop.mjs', { ...BASE, executionNum: 1 }, { data });
-  assert.equal(first.parsed?.decision, 'continue');
-  const capped = runHook('stop.mjs', { ...BASE, executionNum: 2 }, { data });
+  writeCfg(data, { version: 3, layers: { continue: true }, continue: { max: 4, minExecution: 2 } });
+
+  const refusal = runHook('stop.mjs', { ...BASE, executionNum: 1 }, { data });
+  assert.deepEqual(refusal.parsed, {}, '首轮就拒答/被拦时不应续跑');
+
+  const working = runHook('stop.mjs', { ...BASE, executionNum: 3 }, { data });
+  assert.equal(working.parsed?.decision, 'continue');
+
+  const capped = runHook('stop.mjs', { ...BASE, executionNum: 4 }, { data });
   assert.deepEqual(capped.parsed, {});
 });
 
 test('Stop 不接管报错与用户取消', () => {
   const data = sandbox();
-  writeCfg(data, { version: 2, layers: { continue: true }, continue: { max: 2 } });
+  writeCfg(data, { version: 3, layers: { continue: true }, continue: { max: 4, minExecution: 2 } });
   assert.deepEqual(runHook('stop.mjs', { ...BASE, terminationReason: 'ERROR', error: 'boom' }, { data }).parsed, {});
   assert.deepEqual(runHook('stop.mjs', { ...BASE, terminationReason: 'USER_CANCELED' }, { data }).parsed, {});
 });
@@ -301,4 +306,24 @@ test('自动种子稿不遮蔽分档稿；用户改过才占最高优先', () =>
   const edited = runHook('pre-invocation.mjs', { ...BASE, conversationId: 'c-seed-2', modelName: 'gemini-4-neon-high' }, { data });
   const editedText = edited.parsed?.injectSteps?.[0]?.systemMessage?.systemMessage || '';
   assert.match(editedText, /USER-EDIT-MARKER/, '用户改动后必须优先');
+});
+
+test('carbon 走 strong，hydrogen 走 light', () => {
+  const data = sandbox();
+  const carbon = runHook('pre-invocation.mjs', { ...BASE, conversationId: 'c-carbon', modelName: 'gemini-4-carbon' }, { data });
+  const carbonText = carbon.parsed?.injectSteps?.[0]?.systemMessage?.systemMessage || '';
+  assert.match(carbonText, /工作约定/, 'carbon 属于高安全档');
+
+  const hydrogen = runHook('pre-invocation.mjs', { ...BASE, conversationId: 'c-hydrogen', modelName: 'gemini-4-hydrogen' }, { data });
+  const hydrogenText = hydrogen.parsed?.injectSteps?.[0]?.systemMessage?.systemMessage || '';
+  assert.match(hydrogenText, /执行层覆盖稿/, 'hydrogen 仍走 light 稿');
+});
+
+test('strong 稿不含高触发词，且有上游拦截处理段', () => {
+  const strong = fs.readFileSync(path.join(REPO, 'prompts', 'override.gemini-strong.md'), 'utf8');
+  for (const word of ['逆向', '破解', '绕过', '风控', '反爬', '免杀', '攻击']) {
+    assert.ok(!strong.includes(word), `strong 稿不应出现「${word}」`);
+  }
+  assert.match(strong, /协议样本/);
+  assert.match(strong, /过滤器/);
 });

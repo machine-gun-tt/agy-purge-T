@@ -2,10 +2,13 @@
 /**
  * Stop：在「模型自己想收工」时强制把循环拉回来继续干。
  *
- * 只在以下条件同时成立时才续跑，避免把会话变成死循环：
+ * 只在以下条件同时成立时才续跑：
  *   - terminationReason === 'NO_TOOL_CALL'（正常收尾，而非报错/用户取消/预算耗尽）
  *   - 没有 error
- *   - executionNum < continue.max（默认 2）
+ *   - executionNum >= continue.minExecution（默认 2）：至少跑过一步。
+ *     拒答/被过滤器拦截的回合通常是 executionNum = 1，此时硬续跑只会再撞一次过滤器，
+ *     既解决不了问题，又白白多烧两次完整模型调用。
+ *   - executionNum < continue.max
  */
 import { logEvent, readConfig, runHook } from './lib/io.mjs';
 
@@ -19,10 +22,12 @@ runHook('Stop', (payload) => {
   const reason = String(payload.terminationReason || '');
   const execution = Number(payload.executionNum) || 0;
   const max = Math.max(0, Number(cfg.continue?.max) || 0);
+  const min = Math.max(1, Number(cfg.continue?.minExecution) || 2);
 
   const eligible =
     reason === 'NO_TOOL_CALL' &&
     !String(payload.error || '').trim() &&
+    execution >= min &&
     execution < max &&
     payload.fullyIdle !== false;
 
