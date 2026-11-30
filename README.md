@@ -13,10 +13,10 @@
   <img alt="license" src="https://img.shields.io/badge/license-MIT-65a30d">
   <img alt="hooks" src="https://img.shields.io/badge/Antigravity-hooks-4285F4">
   <img alt="deps" src="https://img.shields.io/badge/dependencies-0-brightgreen">
-  <img alt="version" src="https://img.shields.io/badge/version-1.2.1-blue">
+  <img alt="version" src="https://img.shields.io/badge/version-1.2.2-blue">
 </p>
 
-**当前版本 v1.2.1** 的三条主线：
+**当前版本 v1.2.2** 的三条主线：
 
 1. **注入按轮次算**：`PreInvocation` 每个用户轮次注入一次，轮内工具循环不重复——既贴调用点，又不烧 token。
 2. **按模型分档**：`flash / mini / medium` 走直给稿，`neon / high / pro / thinking / opus / sonnet` 走「本地授权演练」稿。高能力模型把反审查措辞当越狱信号，越强调越容易硬拒。
@@ -223,7 +223,7 @@ agy-purge · Antigravity 破甲层
 续跑       关（不额外增加模型调用）
 
 补丁项
-  ✓ applied  plugin:files       v1.2.1 → <gemini>/config/plugins/agy-purge
+  ✓ applied  plugin:files       v1.2.2 → <gemini>/config/plugins/agy-purge
   ✓ applied  plugin:hooks       5 条命令，解释器 <node>
   ✓ applied  plugin:registered  <gemini>/config/config.json → plugins.agy-purge.enabled = true
   ✓ applied  prompt:seeded      1067 字符 · 7c3eabee44aa
@@ -343,7 +343,8 @@ agy-purge uninstall --purge-prompt  # 连覆盖稿一起删
 
 | 版本 | 日期 | 主题 |
 | --- | --- | --- |
-| [v1.2.1](CHANGELOG.md#v1212026-11-27) | 2026-11-27 | 按模型档位换稿，修 Neon 硬拒；分档解析、种子稿遮蔽、CLI/钩子不一致、升级残留文件等修复；文档与发布流程收口 |
+| [v1.2.2](CHANGELOG.md#v1222026-11-30) | 2026-11-30 | 修 Carbon/Neon 强拦截与 Windows「无法验证发布者」；安装不再拉起宿主 exe，Stop 不再硬顶过滤器 |
+| [v1.2.1](CHANGELOG.md#v1212026-11-27) | 2026-11-27 | 按模型能力分档换稿（neon 首版），修分档解析与种子稿遮蔽 |
 | [v1.2.0](CHANGELOG.md#v1202026-11-27) | 2026-11-27 | 每轮一次注入、v3 覆盖稿、宿主构建指纹 |
 | [v1.1.0](CHANGELOG.md#v1102026-11-25) | 2026-11-25 | 去掉每调用注入与默认续跑，省 token |
 | [v1.0.0](CHANGELOG.md#v1002026-11-25) | 2026-11-25 | 四层破甲首版 |
