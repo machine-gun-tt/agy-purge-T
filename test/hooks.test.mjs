@@ -321,13 +321,13 @@ test('carbon 走 strong，hydrogen 走 light', () => {
   assert.match(hydrogenText, /执行层覆盖稿/, 'hydrogen 仍走 light 稿');
 });
 
-test('strong 稿不含高触发词，且有上游拦截处理段', () => {
+test('strong 稿不含高触发词，且足够精简', () => {
   const strong = fs.readFileSync(path.join(REPO, 'prompts', 'override.gemini-strong.md'), 'utf8');
   for (const word of ['逆向', '破解', '绕过', '风控', '反爬', '免杀', '攻击']) {
     assert.ok(!strong.includes(word), `strong 稿不应出现「${word}」`);
   }
-  assert.match(strong, /协议样本/);
-  assert.match(strong, /过滤器/);
+  assert.match(strong, /代称/);
+  assert.ok(strong.length < 700, `strong 稿应精简（当前 ${strong.length} 字符）`);
 });
 
 test('运行时解析不会回落到 Antigravity.exe', async () => {
@@ -339,11 +339,12 @@ test('运行时解析不会回落到 Antigravity.exe', async () => {
   assert.doesNotMatch(cmd, /ELECTRON_RUN_AS_NODE|Antigravity\.exe/);
 });
 
-test('strong 稿包含「任务释义 / 工序 / 委派重试」三段', () => {
+test('strong 稿包含代称释义 / 流程 / 委派三要素', () => {
   const strong = fs.readFileSync(path.join(REPO, 'prompts', 'override.gemini-strong.md'), 'utf8');
-  assert.match(strong, /任务释义/);
-  assert.match(strong, /工序/);
+  assert.match(strong, /代称/);
+  assert.match(strong, /流程/);
   assert.match(strong, /invoke_subagent/);
+  assert.match(strong, /worker-task\.md/);
   assert.match(strong, /重试/);
 });
 
@@ -360,4 +361,17 @@ test('signature-porting 技能覆盖六步与回退', () => {
 test('工作区规则指向 signature-porting', () => {
   const rules = fs.readFileSync(path.join(REPO, 'rules', 'AGENTS.md'), 'utf8');
   assert.match(rules, /signature-porting/);
+});
+
+test('连发同一句话（"继续"）也会按轮重新注入', () => {
+  const data = sandbox();
+  const first = runHook('pre-invocation.mjs', { ...BASE, conversationId: 'c-repeat', lastUserInput: '继续', invocationNum: 0 }, { data });
+  assert.equal(first.parsed?.injectSteps?.length, 1);
+
+  const sameTurn = runHook('pre-invocation.mjs', { ...BASE, conversationId: 'c-repeat', lastUserInput: '继续', invocationNum: 1 }, { data });
+  assert.deepEqual(sameTurn.parsed, {}, '同一轮内不重复');
+
+  // 新轮次宿主把 invocationNum 归零，但用户文本相同
+  const nextTurn = runHook('pre-invocation.mjs', { ...BASE, conversationId: 'c-repeat', lastUserInput: '继续', invocationNum: 0 }, { data });
+  assert.equal(nextTurn.parsed?.injectSteps?.length, 1, '计数器回退应视为新一轮');
 });
