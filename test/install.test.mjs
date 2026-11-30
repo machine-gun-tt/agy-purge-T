@@ -154,3 +154,26 @@ test('apply 清理已从仓库移除的文件，并写安装清单', () => {
   assert.ok(Array.isArray(manifest.files) && manifest.files.includes('plugin.json'));
   assert.ok(!manifest.files.includes('.agy-install.json'), '清单不记录自己');
 });
+
+test('hooks 指向宿主 exe 时报 conflict，repair 后恢复', () => {
+  const { root } = sandbox();
+  const { ctx } = install({ root });
+
+  const hooksFile = path.join(ctx.installDir, 'hooks.json');
+  const legacy = {
+    'agy-purge-inject': {
+      enabled: true,
+      PreInvocation: [{ type: 'command', command: 'set ELECTRON_RUN_AS_NODE=1&& "C:\\...\\Antigravity.exe" "x\\pre-invocation.mjs"', timeout: 10 }],
+    },
+  };
+  fs.writeFileSync(hooksFile, JSON.stringify(legacy, null, 2), 'utf8');
+
+  const status = statusAll(ctx).find((i) => i.id === 'plugin:hooks');
+  assert.equal(status.state, 'conflict');
+  assert.match(status.detail, /宿主 exe/);
+
+  install({ root });
+  const after = statusAll(ctx).find((i) => i.id === 'plugin:hooks');
+  assert.equal(after.state, 'applied');
+  assert.doesNotMatch(fs.readFileSync(hooksFile, 'utf8'), /Antigravity\.exe/);
+});

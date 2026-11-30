@@ -26,6 +26,8 @@
 - **种子稿不再遮蔽分档稿**：`prompt-inject.md` 如果是我们自动写入且未被改动（sha 与 `state.seededSha` 一致），解析时跳过它，让分档稿生效；用户改过一个字就重新占最高优先。
 - **CLI 与钩子同一套解析**：`prompt --show --model <name>` 能预览某个模型实际会拿到哪份稿；`status` 显示当前档位。
 - **Carbon / Neon 的强拦截**：`carbon` 之前没被识别成高安全档，落到了 light 稿，正好用上最容易被上游过滤器盯住的措辞。现在 `carbon` 归入 strong，稿子改用中性技术词汇（不含「逆向 / 破解 / 绕过 / 风控 / 反爬 / 免杀 / 攻击」），站点名按「协议样本」处理——不做授权判定、不输出条件式拒绝；被上游拦截时不复述过滤信息，直接交付分析与代码。
+- **安装不再拉起宿主 exe**：安装脚本曾把 `Antigravity.exe` 当 Node 探测/运行时，会弹出 Windows「打开文件 - 安全警告：无法验证发布者」，安装因此中断；装完还会把 hooks 渲染成宿主 exe，导致每次工具调用都拉起 200MB 的 Electron，严重时 Antigravity 自己打不开。现在只接受真正的 Node ≥ 18；确实要用宿主自带垫片需显式 `--allow-shim-runtime`。
+- **新增 hooks 运行时安全检查**：`doctor` 增加「hooks 运行时安全」，检测 `hooks.json` 是否指向 `Antigravity.exe`；`status` 里 `plugin:hooks` 会直接报 `conflict`，跑 `agy-purge repair` 即可重渲染修复。
 - **Stop 不再硬顶过滤器**：新增 `continue.minExecution`（默认 2）。模型首轮就拒答或被拦时 `executionNum = 1`，强行续跑只会再撞一次过滤器，还白烧两次完整调用；现在只对「已经跑过工具、中途收工」的回合续跑。
 
 ### 顺带修复
@@ -45,7 +47,7 @@
 
 ### 测试
 
-56 项，新增：neon/carbon → strong、hydrogen/flash → light 分流、strong 稿触发词检查、Stop 首轮不续跑、用户稿压过分档、CLI 与钩子选择一致、种子稿遮蔽修复、`apply` 清理已移除文件并写受管清单。
+58 项，新增：neon/carbon → strong、hydrogen/flash → light 分流、strong 稿触发词检查、Stop 首轮不续跑、hooks 不指向宿主 exe、用户稿压过分档、CLI 与钩子选择一致、种子稿遮蔽修复、`apply` 清理已移除文件并写受管清单。
 
 ---
 ## v1.2.0（2026-11-27）

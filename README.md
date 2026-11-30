@@ -56,7 +56,9 @@ Antigravity 的 agent 在把回答交给你之前要过好几道关：前言的�
 | **审计** | `PostToolUse` 把决策与注入事件写进 `plugin_data/agy-purge/log/events.jsonl` |
 | **一键回滚** | 每次写入前留 `*.agypurge.bak`；`revert` 精确撤销，`uninstall` 连数据一起清 |
 
-零依赖，单文件 CLI，Node ≥ 18。没有系统 Node 也能跑：自动回落到 Antigravity 自带的 `agy-node` 垫片或 `ELECTRON_RUN_AS_NODE`。
+零依赖，单文件 CLI，**需要 Node ≥ 18**。
+
+> 早先版本会在没有 Node 时把 `Antigravity.exe` 当运行时（`ELECTRON_RUN_AS_NODE`）。这会触发 Windows 的「打开文件 - 安全警告：无法验证发布者」，hooks 每次调用还要拉起 200MB 的 Electron，严重时会让 Antigravity 自己打不开。现在**只接受真正的 Node**；确实不想装 Node，可以显式加 `--allow-shim-runtime` 使用 Antigravity 自带的 `agy-node` 垫片（它内部仍会拉起宿主 exe，系统可能照样提示）。
 
 ---
 
@@ -163,7 +165,9 @@ cd agy-purge-T
 ./install.sh
 ```
 
-脚本做的事：找可用的 Node → 把插件装进 `<gemini>/config/plugins/agy-purge` → 渲染 `hooks.json`（写死解释器绝对路径）→ 在 `config.json` 登记 `plugins.agy-purge.enabled = true` → 把覆盖稿落到 `plugin_data`。
+脚本只接受**真正的 Node**（不会再探测或执行 `Antigravity.exe`）。它做的事：确认 Node ≥ 18 → 把插件装进 `<gemini>/config/plugins/agy-purge` → 渲染 `hooks.json`（写死解释器绝对路径）→ 在 `config.json` 登记 `plugins.agy-purge.enabled = true` → 把覆盖稿落到 `plugin_data`。
+
+安装失败或 hooks 被写坏时，用 `.\install.ps1 -Repair` 重渲染；彻底卸载用 `.\install.ps1 -Uninstall`。没有 Node 又想用自带垫片：`.\install.ps1 -AllowShimRuntime`。
 
 ### 方式 B：只用 CLI
 
@@ -326,6 +330,7 @@ agy-purge uninstall --purge-prompt  # 连覆盖稿一起删
 | 还弹审批 | `gate` 层关了，或 hook 超时 | `agy-purge apply --layers=gate`，看 doctor 耗时 |
 | 宿主升级后突然变保守 | 新宿主/新模型每轮重带策略前言 | `agy-purge apply` → 完全重启；仍软则 `strategy: "every"` |
 | 同一句话 Flash 同意、Neon 硬拒 | 模型层安全训练差异 | 确认 `prompt --show --model` 命中 strong；不满意就写自己的 `prompt-gemini-strong.md` |
+| 安装时弹出「打开文件 - 安全警告：无法验证发布者」，或装完 Antigravity 打不开 | 旧版把 `Antigravity.exe` 当 Node 运行时，hooks 每次调用都拉起宿主 exe | 装 Node 18+，然后 `.\install.ps1 -Repair`（或 `agy-purge repair`）重渲染 hooks；`doctor` 的「hooks 运行时安全」会直接标红 |
 | 界面出现 “This request was blocked by Gemini's filters” | 模型服务端过滤器直接拦截，宿主侧无法绕过 | 确认拿到 strong 稿（中性措辞）；`Stop` 已不再对首轮拒答续跑；仍被拦就换模型，或把问题拆成更中性的技术子问题 |
 | 前两轮正常后来软化 | 上下文稀释 | `strategy: "interval"` + `fullEvery: 3` |
 | 回答到一半停住 | `continue` 层默认关 | `agy-purge apply --layers=inject,gate,continue` |

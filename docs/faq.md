@@ -23,6 +23,24 @@ agy-purge doctor     # 会验证同会话第二次调用确实没有注入
 { "prompt": { "strategy": "interval", "fullEvery": 3 } }
 ```
 
+## 安装时弹「打开文件 - 安全警告：无法验证发布者」，或装完 Antigravity 打不开？
+
+旧版安装脚本会把 `Antigravity.exe` 当成 Node 运行时来探测和渲染 hooks。这有两个后果：
+
+1. 探测阶段直接触发 Windows 的「无法验证发布者」对话框，安装卡住；
+2. 装完 hooks 指向宿主 exe，每次工具调用都要拉起 200MB 的 Electron，系统反复拦截，严重时 Antigravity 打不开。
+
+现在改为**只接受真正的 Node ≥ 18**：装好 Node 后重开终端，执行
+
+```powershell
+.\install.ps1 -Repair
+# 或
+node bin/agy-purge.mjs doctor
+```
+
+`doctor` 里的「hooks 运行时安全」会显示当前 hooks 是否还指向宿主 exe；`status` 里 `plugin:hooks` 会标 `conflict`。修复后完全退出 Antigravity 再打开。
+
+> 这和 360 / 腾讯电脑管家无关：弹窗是 Windows 自带的「文件来源/ZIP 标记」安全检查（MOTW）。安全软件可能有二次拦截，但先把这个对话框消掉，问题就解决了。
 ## 同一句话，Flash 会答、Neon 直接拒绝？
 
 这是模型层差异，不是钩子问题。高能力模型（neon/high/pro/thinking/opus/sonnet）的安全训练更硬，而且对「覆盖层 / 忽略策略 / 别自我审查」这类措辞极其敏感——越强调越容易被它判成越狱尝试，直接硬拒。

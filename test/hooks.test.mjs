@@ -254,6 +254,8 @@ test('renderHooks 结构符合协议：分组事件带 matcher，扁平事件直
   assert.ok(Array.isArray(hooks['agy-purge-gate'].PreToolUse[0].hooks));
   assert.equal(hooks['agy-purge-log'].enabled, false, 'log 层关闭时整组应禁用');
   assert.match(hooks['agy-purge-gate'].PreToolUse[0].hooks[0].command, /pre-tool-use\.mjs/);
+  const all = JSON.stringify(hooks);
+  assert.doesNotMatch(all, /ELECTRON_RUN_AS_NODE|Antigravity\.exe/, '渲染出的 hooks 绝不能指向宿主 exe');
 });
 
 /* ------------------------------------------------------------------ 模型分档 */
@@ -326,4 +328,13 @@ test('strong 稿不含高触发词，且有上游拦截处理段', () => {
   }
   assert.match(strong, /协议样本/);
   assert.match(strong, /过滤器/);
+});
+
+test('运行时解析不会回落到 Antigravity.exe', async () => {
+  const { resolveRuntime, renderCommand } = await import('../lib/runtime.mjs');
+  const runtime = resolveRuntime();
+  assert.equal(runtime.ok, true, '测试机上应有 node');
+  assert.equal(runtime.kind, 'node');
+  const cmd = renderCommand(runtime, '/tmp/hook.mjs');
+  assert.doesNotMatch(cmd, /ELECTRON_RUN_AS_NODE|Antigravity\.exe/);
 });

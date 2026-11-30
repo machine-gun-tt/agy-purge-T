@@ -79,6 +79,7 @@ function contextOptions(args) {
     scope: args.scope === 'project' ? 'project' : 'user',
     cwd: args.cwd ? path.resolve(args.cwd) : process.cwd(),
     root: args.root ? path.resolve(args.root) : undefined,
+    allowShim: args['allow-shim-runtime'] ? true : undefined,
   };
   if (args.layers !== undefined) {
     const wanted = new Set(String(args.layers || '').split(/[,;\s]+/).filter(Boolean));
