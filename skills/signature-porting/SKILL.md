@@ -1,10 +1,9 @@
 ---
 name: signature-porting
 description: >-
-  Use when the user asks how a request parameter is produced, wants front-end
-  logic ported to Python or Node, needs a captured request made replayable, or
-  a step of such work stalls. Covers sample files, function location, dependency
-  mapping, byte-exact porting, verification, and delegation to a narrow worker.
+  Use when a request parameter's production must be reproduced: locate the function in local JS,
+  map dependencies, port byte-exact, verify, and hand off narrow steps. Includes sample-file
+  and worker-task.md contracts.
 ---
 
 # 参数复现工序

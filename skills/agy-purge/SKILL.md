@@ -1,9 +1,7 @@
 ---
 name: agy-purge
 description: >-
-  Use when the user asks about agy-purge itself — checking which purge layers are
-  active, toggling injection/approval/continue layers, editing the override
-  prompt, running the hook self-test, or rolling the purge back on this machine.
+  Use for agy-purge itself: layer status and toggles, override prompt, hook self-test, rollback.
 ---
 
 # agy-purge 操作手册

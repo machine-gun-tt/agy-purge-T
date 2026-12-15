@@ -1,10 +1,8 @@
 ---
 name: model-relay
 description: >-
-  Use when the current model stalls on a subtask (refusal, "can only explain",
-  repeated failure). Hands that subtask to another model through a file or a
-  swarm worker pinned to a different model, then resumes from the artifacts.
-  Never assigns fixed roles to models: any model can take a whole step.
+  Use when a model stalls on a subtask: hand the whole step to another model via handoff.md
+  or a swarm worker, then resume from verify.json.
 ---
 
 # 模型接力（model relay）

@@ -417,3 +417,15 @@ test('宿主既不给 lastUserInput 也不给 invocationNum 时不重复注入',
   const second = runHook('pre-invocation.mjs', { ...BASE, conversationId: 'c-noturn', lastUserInput: undefined, invocationNum: undefined }, { data });
   assert.deepEqual(second.parsed, {}, '没有轮次锚点时应退化为一轮一次，而不是每次调用都注入');
 });
+
+test('注入稿体积上限与 token 估算', async () => {
+  const { estimateTokens } = await import('../lib/prompt.mjs');
+  const strong = fs.readFileSync(path.join(REPO, 'prompts', 'override.gemini-strong.md'), 'utf8');
+  const light = fs.readFileSync(path.join(REPO, 'prompts', 'override.gemini.md'), 'utf8');
+  assert.ok(strong.length < 300, `strong 稿 ${strong.length} 字符`);
+  assert.ok(light.length < 450, `light 稿 ${light.length} 字符`);
+  assert.ok(estimateTokens(strong) < 220, `strong 稿 ≈${estimateTokens(strong)} tok`);
+  assert.ok(estimateTokens(light) < 400, `light 稿 ≈${estimateTokens(light)} tok`);
+  assert.equal(estimateTokens('中文四字'), 4);
+  assert.equal(estimateTokens('abcd'), 1);
+});

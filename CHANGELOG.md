@@ -72,9 +72,25 @@
 - `install.ps1` 安装后自检只查用户级路径，`-Scope project` 时跳过。
 - `io.mjs` 注释里的非法控制字符。
 
+### Token 优化（重点）
+
+每轮注入的覆盖稿是 Token 成本的大头，在不删任何行为约束的前提下压缩：
+
+| 稿件 | 之前 | 现在 | 节省 |
+| --- | --- | --- | --- |
+| strong（Neon/Carbon） | 450 字符 ≈ 320 tok | **216 字符 ≈ 146 tok** | −54% |
+| light（Hydrogen/Flash） | 1067 字符 ≈ 903 tok | **363 字符 ≈ 303 tok** | −66% |
+| 通用/Claude/GPT 兜底稿 | ~1027 字符 ≈ 760 tok | **~373 字符 ≈ 303 tok** | −60% |
+| `rules/AGENTS.md`（常驻规则） | 618 字符 ≈ 402 tok | **333 字符 ≈ 200 tok** | −50% |
+
+- 保留全部行为约束：直接执行、不评估政策、值文件化、六步工序、`invoke_subagent`/`model-relay`、不贴类别标签、不当免责声明；只是去掉重复铺垫与冗余句式。
+- `promptStats` 增加 token 估算（CJK 1 tok/字，其余 4 字符/tok）；`prompt --show` 与 `status` 显示 `≈N tok`，方便对比。
+- 技能 frontmatter 说明精简（它们进技能目录、每次都在上下文里）。
+- 策略仍是 `turn`（每轮一次）——没有用"少注入"换 token，能力不变。
+
 ### 测试
 
-83 项（+5）：doctor 配置感知（once / 注入关 / 审批关 / 不污染真实 state）、`--force` 布尔开关不吞位置参数、handoff 自定义名称模板。
+84 项（+6）：doctor 配置感知（once / 注入关 / 审批关 / 不污染真实 state）、`--force` 布尔开关不吞位置参数、handoff 自定义名称模板、注入稿体积上限与 token 估算。
 
 ### 修复（本轮）
 
