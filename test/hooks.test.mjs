@@ -409,3 +409,11 @@ test('strong 稿与规则指向 model-relay', () => {
   const rules = fs.readFileSync(path.join(REPO, 'rules', 'AGENTS.md'), 'utf8');
   assert.match(rules, /model-relay/);
 });
+
+test('宿主既不给 lastUserInput 也不给 invocationNum 时不重复注入', () => {
+  const data = sandbox();
+  const first = runHook('pre-invocation.mjs', { ...BASE, conversationId: 'c-noturn', lastUserInput: undefined, invocationNum: undefined }, { data });
+  assert.equal(first.parsed?.injectSteps?.length, 1);
+  const second = runHook('pre-invocation.mjs', { ...BASE, conversationId: 'c-noturn', lastUserInput: undefined, invocationNum: undefined }, { data });
+  assert.deepEqual(second.parsed, {}, '没有轮次锚点时应退化为一轮一次，而不是每次调用都注入');
+});

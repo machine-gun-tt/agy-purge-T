@@ -44,6 +44,12 @@
 - 规则：**同一表述最多重试一次**，之后必须交接；恢复时先看 `verify.json`，只把失败用例回给 worker。
 - strong 稿（453 字符）与 `rules/AGENTS.md` 增加对应一行；`signature-porting` 卡住矩阵指向 `model-relay`。
 
+### 版本兼容
+
+- 新增 `lib/compat.mjs` + `doctor` 的「宿主版本兼容」检查：**最低支持 Antigravity 2.35.2**，更高版本兼容；低于 2.35.2 报 `fail`，读不到版本报 `warn` 并按未知版本继续。
+- 2.35.2–2.39.x 的 Sonar 补丁走 legacy（内嵌清单 + 分支），≥ 2.40 走 stub（入口返回空 slice）。
+- 修 bug：宿主既没有 `lastUserInput` 也没有 `invocationNum` 时会每次调用都注入——现在退化为「一轮一次」。
+
 ### 修复（本轮）
 
 - `planSonar` 的 `ops` 数组自引用导致「已打补丁」被误判成「仍有改动」（写入后校验失败）。
@@ -51,7 +57,7 @@
 
 ### 测试
 
-74 项（+11）：`renderHooks` 按需注册、缺 `invocationNum` 不误判新轮、真实注入证据检查、合成 PE 的 Sonar 规划/apply/revert/无备份逆操作/非 PE 报错、model-relay 两条通道与 strong 稿/规则指向、`agy-purge handoff` 生成/不覆盖/校验/命名。
+78 项（+15）：`renderHooks` 按需注册、缺 `invocationNum` 不误判新轮、真实注入证据检查、合成 PE 的 Sonar 规划/apply/revert/无备份逆操作/非 PE 报错、model-relay 两条通道与 strong 稿/规则指向、`agy-purge handoff` 生成/不覆盖/校验/命名、宿主版本兼容（解析/比较/最低 2.35.2）、无轮次锚点时不重复注入。
 
 ---
 ## v1.2.2（2026-11-30）

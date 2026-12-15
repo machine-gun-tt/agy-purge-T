@@ -67,7 +67,7 @@ runHook('PreInvocation', (payload) => {
     // 用户连发同一句（"继续" / "1" / "好的"）时 lastUserInput 不变，
     // 但宿主会把 invocationNum 归零 —— 计数器回退即视为新一轮。
     mode = 'new-turn';
-  } else if (!turn && invocation === 0) {
+  } else if (!turn && hasInvocation && invocation === 0) {
     // 宿主没给 lastUserInput 时退化为「每轮起点」语义
     mode = 'new-turn';
   }

@@ -405,6 +405,15 @@ agy-purge uninstall --purge-prompt  # 连覆盖稿一起删
 | 语言服务 | `resources/bin/language_server.exe`（2026-11-25 构建） |
 | Node | ≥ 18（测试机 v24.22.1） |
 
+### 版本兼容
+
+- **最低支持 Antigravity 2.35.2**（Windows x64 实测基线），更高版本继续兼容。
+- 低于 2.35.2：`doctor` 的「宿主版本兼容」直接报 `fail`（不支持）。
+- 读不到版本：报 `warn`，按未知版本继续（不阻断）。
+- 2.35.2–2.39.x：Sonar 补丁走 **legacy**（改内嵌清单 + 分支）。
+- ≥ 2.40：内嵌清单被移除 → 走 **stub**（入口返回空 slice）。
+- 钩子载荷缺字段时降级：没有 `invocationNum` 按同轮处理；没有 `lastUserInput` 退化为「一轮一次」，不会每次都注入。
+
 其他版本可直接跑 `agy-purge apply` 后看 `doctor`：宿主构建指纹变了会提示，钩子不兼容会标红。
 
 ## 关闭宿主 Sonar 复审（可选）
