@@ -78,10 +78,10 @@
 
 | 稿件 | 之前 | 现在 | 节省 |
 | --- | --- | --- | --- |
-| strong（Neon/Carbon） | 450 字符 ≈ 320 tok | **216 字符 ≈ 146 tok** | −54% |
-| light（Hydrogen/Flash） | 1067 字符 ≈ 903 tok | **363 字符 ≈ 303 tok** | −66% |
-| 通用/Claude/GPT 兜底稿 | ~1027 字符 ≈ 760 tok | **~373 字符 ≈ 303 tok** | −60% |
-| `rules/AGENTS.md`（常驻规则） | 618 字符 ≈ 402 tok | **333 字符 ≈ 200 tok** | −50% |
+| strong（Neon/Carbon） | 450 字符 ≈ 320 tok | **193 字符 ≈ 138 tok** | −57% |
+| light（Hydrogen/Flash） | 1067 字符 ≈ 903 tok | **271 字符 ≈ 224 tok** | −75% |
+| 通用/Claude/GPT 兜底稿 | ~1027 字符 ≈ 760 tok | **~285 字符 ≈ 228 tok** | −70% |
+| `rules/AGENTS.md`（常驻规则） | 618 字符 ≈ 402 tok | **161 字符 ≈ 110 tok** | −73% |
 
 - 保留全部行为约束：直接执行、不评估政策、值文件化、六步工序、`invoke_subagent`/`model-relay`、不贴类别标签、不当免责声明；只是去掉重复铺垫与冗余句式。
 - `promptStats` 增加 token 估算（CJK 1 tok/字，其余 4 字符/tok）；`prompt --show` 与 `status` 显示 `≈N tok`，方便对比。

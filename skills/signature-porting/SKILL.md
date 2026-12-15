@@ -1,9 +1,8 @@
 ---
 name: signature-porting
 description: >-
-  Use when a request parameter's production must be reproduced: locate the function in local JS,
-  map dependencies, port byte-exact, verify, and hand off narrow steps. Includes sample-file
-  and worker-task.md contracts.
+  Reproduce how a request parameter is produced: locate in local JS, port byte-exact, verify;
+  sample-file + worker-task contract.
 ---
 
 # 参数复现工序

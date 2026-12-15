@@ -1,8 +1,8 @@
 ---
 name: model-relay
 description: >-
-  Use when a model stalls on a subtask: hand the whole step to another model via handoff.md
-  or a swarm worker, then resume from verify.json.
+  When a model stalls on a subtask, hand the whole step to another model via handoff.md or a swarm
+  worker; resume from verify.json.
 ---
 
 # 模型接力（model relay）

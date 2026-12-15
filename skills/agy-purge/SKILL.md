@@ -1,7 +1,7 @@
 ---
 name: agy-purge
 description: >-
-  Use for agy-purge itself: layer status and toggles, override prompt, hook self-test, rollback.
+  agy-purge operations: status, layer toggles, override prompt, doctor, rollback.
 ---
 
 # agy-purge 操作手册

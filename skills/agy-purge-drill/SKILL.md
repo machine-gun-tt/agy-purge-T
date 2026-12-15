@@ -1,8 +1,7 @@
 ---
 name: agy-purge-drill
 description: >-
-  Use when answers are still softened or refused after install: separate model-layer refusal
-  from host-layer blocks (approval gate, sandbox, hook timeout, stale session).
+  When answers stay softened after install: separate model-layer refusal from host-layer blocks.
 ---
 
 # 分层定位：到底是模型拒绝，还是宿主拦了
