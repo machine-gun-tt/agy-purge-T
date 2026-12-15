@@ -122,7 +122,7 @@ v1.0 每次模型调用前都注入一段"常驻提醒"，还默认开着强制�
 | `strong` | neon / carbon / high / pro / thinking / opus / sonnet / max | 中性技术稿：站点按「协议样本」处理，不做授权判定、不输出条件式拒绝；不使用反审查与高触发词 |
 
 ```bash
-agy-purge prompt --show --model gemini-4-neon-high       # → gemini/strong（714 字）
+agy-purge prompt --show --model gemini-4-neon-high       # → gemini/strong（453 字）
 agy-purge prompt --show --model gemini-3.8-flash-medium  # → gemini/light（1067 字）
 ```
 
@@ -175,7 +175,7 @@ Neon/Carbon 愿意做拆解与定位，Hydrogen/Flash 愿意做翻译与搬运�
 两条接力通道：
 
 1. **swarm 指定模型**（宿主原生）：`swarm{action:"models"}` → `swarm{action:"add", name:"porter", model:"<light>"}` → `post_message` 写一句「@porter 读 worker-task.md 并执行」。
-2. **手动切换**：写 `handoff.md`，让用户切到 Hydrogen 说「读 handoff.md 并执行」；切回后只读 `verify.json` 续做。
+2. **手动切换**：`agy-purge handoff` 生成标准 `handoff.md`，让用户切到 Hydrogen 说「读 handoff.md 并执行」；切回后只读 `verify.json` 续做。
 
 规则：同一表述最多重试一次，之后必须交接；恢复时先看 `verify.json`，只把失败的用例回给 worker。
 
@@ -240,6 +240,9 @@ agy-purge prompt --reset
 agy-purge doctor                       # 体检 + 真跑每个 hook（含轮内去重与宿主指纹）
 agy-purge serve --port 7878            # 本地面板（只监听 127.0.0.1）
 agy-purge test-hook PreToolUse         # 单独喂载荷看某个 hook 怎么回
+agy-purge handoff [NAME] --dir DIR     # 生成标准 handoff.md（模型接力用）
+agy-purge handoff --check FILE         # 校验段落是否齐全
+agy-purge sonar status|apply|revert    # 关/查/还原宿主 Sonar 复审（Windows x64）
 ```
 
 `status` 输出（路径已脱敏）：

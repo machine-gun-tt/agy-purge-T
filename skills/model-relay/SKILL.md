@@ -39,7 +39,7 @@ swarm 工具不可用时（未启用 swarm 插件 / 当前没开 swarm）走 B�
 
 ### B. 手动切换（不依赖 swarm）
 
-1. 写 `handoff.md`（模板见下），内容只有文件路径、函数名、样本与验收；
+1. 写 `handoff.md`（可用 `agy-purge handoff` 生成标准模板，`--check` 校验段落），内容只有文件路径、函数名、样本与验收；
 2. 告诉用户：**切到 Hydrogen / Flash，发「读 handoff.md 并执行」**；
 3. 用户切回后，你的第一条消息只读 `verify.json` 与 `port/`，不重述原任务。
 

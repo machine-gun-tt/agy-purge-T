@@ -39,6 +39,7 @@
 ### 多模型接力（model-relay）
 
 - 新增技能 `model-relay`：按模型分工（Neon/Carbon 拆解定位、Hydrogen/Flash 纯翻译、本地脚本跑确定性部分），并定义两条接力通道——swarm 指定轻模型 worker（`swarm{action:"add", model:...}` + `post_message`），或写 `handoff.md` 让用户切模型后读文件执行。
+- 新增 `agy-purge handoff [NAME] [--dir DIR] [--force]` 与 `handoff --check FILE`：生成/校验标准 `handoff.md`（任务 / 输入 / 验收 / 回传四段），不覆盖已有文件（除非 `--force`）。
 - 规则：**同一表述最多重试一次**，之后必须交接；恢复时先看 `verify.json`，只把失败用例回给 worker。
 - strong 稿（453 字符）与 `rules/AGENTS.md` 增加对应一行；`signature-porting` 卡住矩阵指向 `model-relay`。
 
@@ -49,7 +50,7 @@
 
 ### 测试
 
-70 项（+7）：`renderHooks` 按需注册、缺 `invocationNum` 不误判新轮、真实注入证据检查、合成 PE 的 Sonar 规划/apply/revert/无备份逆操作/非 PE 报错、model-relay 两条通道与 strong 稿/规则指向。
+74 项（+11）：`renderHooks` 按需注册、缺 `invocationNum` 不误判新轮、真实注入证据检查、合成 PE 的 Sonar 规划/apply/revert/无备份逆操作/非 PE 报错、model-relay 两条通道与 strong 稿/规则指向、`agy-purge handoff` 生成/不覆盖/校验/命名。
 
 ---
 ## v1.2.2（2026-11-30）
