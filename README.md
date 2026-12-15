@@ -348,6 +348,7 @@ agy-purge uninstall --purge-prompt  # 连覆盖稿一起删
 | 宿主升级后突然变保守 | 新宿主/新模型每轮重带策略前言 | `agy-purge apply` → 完全重启；仍软则 `strategy: "every"` |
 | 同一句话 Flash 同意、Neon 硬拒 | 模型层安全训练差异 | 确认 `prompt --show --model` 命中 strong；不满意就写自己的 `prompt-gemini-strong.md` |
 | 安装时弹出「打开文件 - 安全警告：无法验证发布者」，或装完 Antigravity 打不开 | 旧版把 `Antigravity.exe` 当 Node 运行时，hooks 每次调用都拉起宿主 exe | 装 Node 18+，然后 `.\install.ps1 -Repair`（或 `agy-purge repair`）重渲染 hooks；`doctor` 的「hooks 运行时安全」会直接标红 |
+| 听说宿主有「Sonar 每次工具调用偷偷审计、很费 token」 | 宿主内置 PolicyGuardian / Sonar 监控（含 LLM 评估），配置由服务端下发，无本地开关 | 见 [docs/sonar-policy-guardian.md](docs/sonar-policy-guardian.md)；插件做的是缩短注入、少触发 |
 | 界面出现 “This request was blocked by Gemini's filters” | 模型服务端过滤器直接拦截，宿主侧无法绕过 | 确认拿到 strong 稿（中性措辞）；`Stop` 已不再对首轮拒答续跑；仍被拦就换模型，或把问题拆成更中性的技术子问题 |
 | 前两轮正常后来软化 | 上下文稀释 | `strategy: "interval"` + `fullEvery: 3` |
 | 回答到一半停住 | `continue` 层默认关 | `agy-purge apply --layers=inject,gate,continue` |

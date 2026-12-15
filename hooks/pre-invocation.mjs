@@ -36,7 +36,8 @@ runHook('PreInvocation', (payload) => {
   const key = conversationKey(payload);
   const turn = turnKey(payload);
   const steps = Number(payload.initialNumSteps) || 0;
-  const invocation = Number.isFinite(Number(payload.invocationNum)) ? Number(payload.invocationNum) : 0;
+  const hasInvocation = payload.invocationNum !== undefined && payload.invocationNum !== null && Number.isFinite(Number(payload.invocationNum));
+  const invocation = hasInvocation ? Number(payload.invocationNum) : 0;
   const fullEvery = Math.max(1, Number(cfg.prompt?.fullEvery) || 6);
 
   let state = readState();
@@ -62,7 +63,7 @@ runHook('PreInvocation', (payload) => {
   } else if (turn && conv.turn !== turn) {
     // 默认 turn 策略：同一轮内只注入一次
     mode = 'new-turn';
-  } else if (turn && invocation <= Number(conv.invocation ?? -1)) {
+  } else if (turn && hasInvocation && invocation <= Number(conv.invocation ?? -1)) {
     // 用户连发同一句（"继续" / "1" / "好的"）时 lastUserInput 不变，
     // 但宿主会把 invocationNum 归零 —— 计数器回退即视为新一轮。
     mode = 'new-turn';

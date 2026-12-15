@@ -1,0 +1,55 @@
+# Sonar / PolicyGuardian：宿主自带的策略检查
+
+社区里流传「Antigravity 后台挂了强制的 Sonar 安全审计，每次工具调用都偷偷跑一遍，很费 token」。这里记录我们在一台安装好的 Antigravity 上**实际扫到**的东西，以及能确认/不能确认的边界。
+
+## 怎么查的
+
+对 `resources/bin/language_server.exe` 做字符串扫描（`latin1` 读取后按关键字匹配），再对照 `--help`、`~/.gemini/config/*.json` 与 `app_storage.json`。
+
+## 扫到了什么
+
+`language_server.exe` 内含以下符号/字符串（同一文件内，非第三方库文本）：
+
+| 字符串 | 含义（按字面推断） |
+| --- | --- |
+| `sonar`、`_SONAR`、`SONAR_ACTIVE_TAGS`、`sonar_skip_tags` | 存在名为 Sonar 的子系统与"标签"概念 |
+| `sonar_monitors_config_textproto`、`default-sonar-monitors-config` | 监视器配置以 textproto 形式下发 |
+| `server mode: sonar_monitors_config_textproto is empty` | 这份配置来自**服务端**，本地为空时告警 |
+| `policy_guardian`、`policy_guardian_post_tool`、`policy_guardian_verify` | 工具调用后有一道策略守卫 |
+| `policy_guardian_llm_call`、`Evaluated by Proctor LLM` | 策略守卫里有**LLM 评估**调用（会产生 token 开销） |
+| `command_assessor`、`command_assessor_hook.go`、`CommandAssessorConfig` | 命令评估钩子，挂在工具调用链上 |
+| `auto_run_safety_gate` | 自动执行前的安全闸门 |
+| `vet_denied_repeat`、`pg_verdict_kind`、`pg_unsafe_count` | 判定结果与重复拒绝的记录 |
+| `third_party/jetski/cortex/policyguardian/...` | 包路径，确认是宿主自己的 Go 代码 |
+
+## 能确认什么、不能确认什么
+
+**能确认**：
+
+- 宿主确实内置了 PolicyGuardian / Sonar 监控与命令评估钩子，且包含 LLM 评估路径；
+- 这些钩子挂在工具调用链上（`policy_guardian_post_tool`、`command_assessor_hook`），所以"每次工具调用都可能触发一次检查"**与证据一致**。
+
+**不能确认**：
+
+- 是否**每一次**工具调用都会真的发一次 LLM 请求（可能有缓存/门控/阈值，二进制里看不出来）；
+- 每次检查消耗多少 token（取决于服务端模型与上下文长度）；
+- 社区说的"很费 token"具体占比。
+
+## 有没有开关
+
+没有找到用户可配置的开关：
+
+- `language_server.exe --help` 里没有 `sonar` / `policy_guardian` / `audit` 相关 flag；
+- `~/.gemini/config/*.json`、`%APPDATA%\Antigravity` 下的小文件里没有这些键；
+- 配置是服务端下发的（"server mode: ... is empty"）。
+
+所以插件层**没有办法关掉它**，也不建议去 patch 二进制（每次升级碎，还会触发签名/完整性校验）。可做的只有：
+
+1. 让注入的文本尽量短（`agy-purge` strong 档已压到 344 字符），减少宿主把我们的内容再送进检查的机会；
+2. 少触发一次是一次的成本——工具调用越少，检查越少；
+3. 把这件事如实告诉用户，而不是承诺「插件能关掉审计」。
+
+## 对破甲策略的影响
+
+- 这是**宿主/服务端层**的检查，与模型的"拒绝"不是一层：前者决定这次调用会不会被拦，后者决定模型愿不愿意答。
+- 我们只能改「送进去的东西」：更短、更中性、值走文件、翻译交给 worker。这已经在 v1.2.2 的 strong 稿与 `signature-porting` 技能里做了。

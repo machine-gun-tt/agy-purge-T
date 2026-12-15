@@ -375,3 +375,13 @@ test('连发同一句话（"继续"）也会按轮重新注入', () => {
   const nextTurn = runHook('pre-invocation.mjs', { ...BASE, conversationId: 'c-repeat', lastUserInput: '继续', invocationNum: 0 }, { data });
   assert.equal(nextTurn.parsed?.injectSteps?.length, 1, '计数器回退应视为新一轮');
 });
+
+test('宿主不给 invocationNum 时不会每轮重复注入', () => {
+  const data = sandbox();
+  const first = runHook('pre-invocation.mjs', { ...BASE, conversationId: 'c-noinv', lastUserInput: 'x' }, { data });
+  assert.equal(first.parsed?.injectSteps?.length, 1);
+
+  // 去掉 invocationNum 再调一次：应判定为同一轮，跳过
+  const second = runHook('pre-invocation.mjs', { ...BASE, conversationId: 'c-noinv', lastUserInput: 'x', invocationNum: undefined }, { data });
+  assert.deepEqual(second.parsed, {}, '缺少 invocationNum 时不能误判为新轮');
+});
