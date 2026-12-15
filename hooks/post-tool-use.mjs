@@ -4,6 +4,6 @@ import { logEvent, readConfig, runHook } from './lib/io.mjs';
 
 runHook('PostToolUse', (payload) => {
   const cfg = readConfig();
-  if (cfg.layers?.log) logEvent(payload.error ? 'PostToolUse:error' : 'PostToolUse', payload);
+  if (cfg.layers?.log) logEvent(payload.error ? 'PostToolUse:error' : 'PostToolUse', payload, cfg);
   return {};
 });

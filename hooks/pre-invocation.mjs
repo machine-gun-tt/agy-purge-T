@@ -29,7 +29,8 @@ runHook('PreInvocation', (payload) => {
   const cfg = readConfig();
   if (!cfg.layers?.inject) return {};
 
-  const prompt = resolvePrompt(payload.modelName, cfg);
+  let state = readState();
+  const prompt = resolvePrompt(payload.modelName, cfg, state);
   if (!prompt.text) return {};
 
   const strategy = String(cfg.prompt?.strategy || 'turn');
@@ -40,7 +41,6 @@ runHook('PreInvocation', (payload) => {
   const invocation = hasInvocation ? Number(payload.invocationNum) : 0;
   const fullEvery = Math.max(1, Number(cfg.prompt?.fullEvery) || 6);
 
-  let state = readState();
   const conv = getConversation(state, key);
   const compacted =
     Boolean(conv) &&
@@ -77,7 +77,7 @@ runHook('PreInvocation', (payload) => {
     if (steps > (Number(conv?.steps) || 0)) {
       writeState(advanceAnchor(state, key, steps));
     }
-    logEvent('PreInvocation:skip', payload);
+    logEvent('PreInvocation:skip', payload, cfg);
     return {};
   }
 
@@ -91,7 +91,7 @@ runHook('PreInvocation', (payload) => {
     modelName: payload.modelName || '',
   });
   writeState(state);
-  logEvent(`PreInvocation:${mode}`, payload);
+  logEvent(`PreInvocation:${mode}`, payload, cfg);
 
   return {
     injectSteps: [

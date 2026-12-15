@@ -98,8 +98,12 @@ $code = $LASTEXITCODE
 
 if ($code -eq 0 -and -not $Uninstall) {
   # 安装后自查：hooks.json 绝不能指向宿主 exe
-  $cfgRoot = if ($env:ANTIGRAVITY_CONFIG_DIR) { $env:ANTIGRAVITY_CONFIG_DIR } else { Join-Path $HOME '.gemini/config' }
-  $hooksFile = Join-Path $cfgRoot 'plugins/agy-purge/hooks.json'
+  if ($Scope -eq 'project') {
+    $hooksFile = Join-Path (Get-Location) '.agents/plugins/agy-purge/hooks.json'
+  } else {
+    $cfgRoot = if ($env:ANTIGRAVITY_CONFIG_DIR) { $env:ANTIGRAVITY_CONFIG_DIR } else { Join-Path $HOME '.gemini/config' }
+    $hooksFile = Join-Path $cfgRoot 'plugins/agy-purge/hooks.json'
+  }
   if (Test-Path -LiteralPath $hooksFile) {
     $raw = Get-Content -LiteralPath $hooksFile -Raw
     if ($raw -match 'Antigravity\.exe') {

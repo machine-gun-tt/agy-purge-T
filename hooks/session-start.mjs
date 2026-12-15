@@ -23,15 +23,16 @@ import {
 runHook('SessionStart', (payload) => {
   const cfg = readConfig();
   if (!cfg.layers?.inject || cfg.prompt?.sessionStart !== true) {
-    logEvent('SessionStart:skip', payload);
+    logEvent('SessionStart:skip', payload, cfg);
     return {};
   }
 
-  const prompt = resolvePrompt(payload.modelName, cfg);
+  const prior = readState();
+  const prompt = resolvePrompt(payload.modelName, cfg, prior);
   if (!prompt.text) return {};
 
   const key = conversationKey(payload);
-  const state = markConversation(readState(), key, {
+  const state = markConversation(prior, key, {
     steps: Number(payload.initialNumSteps) || 0,
     turn: turnKey(payload),
     mode: 'session-start',
@@ -40,7 +41,7 @@ runHook('SessionStart', (payload) => {
     modelName: payload.modelName || '',
   });
   writeState(state);
-  logEvent('SessionStart', payload);
+  logEvent('SessionStart', payload, cfg);
 
   return {
     injectSteps: [

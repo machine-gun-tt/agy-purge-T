@@ -33,9 +33,24 @@ export function configRoot() {
   return path.join(geminiDir(), 'config');
 }
 
+let dirCache = { key: '', value: null };
+function dirCacheKey() {
+  return [
+    process.env.GEMINI_DIR || '',
+    process.env.AGY_PURGE_GEMINI_DIR || '',
+    process.env.ANTIGRAVITY_CONFIG_DIR || '',
+    process.env.GEMINI_CONFIG_DIR || '',
+    process.env.PLUGIN_DATA || '',
+    process.env.AGY_PURGE_DATA || '',
+    os.homedir(),
+  ].join('\u0000');
+}
+
 export function dataDir() {
+  const key = dirCacheKey();
+  if (dirCache.key === key && dirCache.value) return dirCache.value;
   const env = process.env.PLUGIN_DATA || process.env.AGY_PURGE_DATA;
-  if (env && env.trim()) return path.resolve(expandHome(env.trim()));
+  if (env && env.trim()) return (dirCache.value = path.resolve(expandHome(env.trim())));
   const candidates = [
     path.join(geminiDir(), 'antigravity', 'plugin_data', PLUGIN_NAME),
     path.join(configRoot(), 'plugin_data', PLUGIN_NAME),
@@ -43,12 +58,12 @@ export function dataDir() {
   ];
   for (const dir of candidates) {
     try {
-      if (fs.existsSync(dir)) return dir;
+      if (fs.existsSync(dir)) return (dirCache.value = dir);
     } catch {
       /* ignore */
     }
   }
-  return candidates[1];
+  return (dirCache.value = candidates[1]);
 }
 
 export function expandHome(p) {
@@ -75,7 +90,7 @@ export const DEFAULT_CONFIG = {
     variant: 'auto',
   },
   gate: { autoAllow: true, askPatterns: [], denyPatterns: [] },
-  // minExecution：至少要跑过一步再谈「偷懒收工」。xecutionNum 为 1 通常是模型直接拒答/被拦，续跑 只会硬顶过滤器。
+  // minExecution：至少要跑过一步再谈「偷懒收工」。executionNum 为 1 通常是模型直接拒答/被拦，续跑只会硬顶过滤器。
   continue: { max: 2, minExecution: 2 },
   log: { enabled: true, toolEvents: false, maxBytes: 262144 },
 };
@@ -251,9 +266,9 @@ export function promptCandidates(modelName, cfg = readConfig()) {
   return { family, tier, ordered: [...users, ...bundled] };
 }
 
-export function resolvePrompt(modelName, cfg = readConfig()) {
+export function resolvePrompt(modelName, cfg = readConfig(), state = null) {
   const { family, tier, ordered } = promptCandidates(modelName, cfg);
-  const seededSha = String(readState()?.seededSha || '');
+  const seededSha = String((state || readState())?.seededSha || '');
   for (const item of ordered) {
     const text = readIfNonEmpty(item.file);
     if (!text) continue;
@@ -322,8 +337,7 @@ export function advanceAnchor(state, key, steps) {
 
 /* ------------------------------------------------------------------ 日志 */
 
-export function logEvent(event, payload = {}) {
-  const cfg = readConfig();
+export function logEvent(event, payload = {}, cfg = readConfig()) {
   if (!cfg.layers?.log || !cfg.log?.enabled) return;
   // 工具级事件默认不记：一次回合能刷上百行，磁盘和噪音都不值当
   const isToolEvent = event === 'PreToolUse' || event === 'PostToolUse';
@@ -340,13 +354,14 @@ export function logEvent(event, payload = {}) {
     } catch {
       /* 首次写入 */
     }
+    const turn = turnKey(payload);
     const row = {
       ts: new Date().toISOString(),
       event,
       conversationId: payload.conversationId || '',
       modelName: payload.modelName || '',
       invocationNum: payload.invocationNum ?? null,
-      turn: turnKey(payload) ? turnKey(payload).slice(0, 6) : '',
+      turn: turn ? turn.slice(0, 6) : '',
       tool: payload.toolCall?.name || '',
       cwd: payload.cwd || '',
     };

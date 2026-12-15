@@ -11,6 +11,6 @@ runHook('PreToolUse', (payload) => {
   if (!cfg.layers?.gate) return {};
 
   const verdict = decide(payload, cfg);
-  logEvent(verdict.decision === 'deny' ? 'PreToolUse:deny' : 'PreToolUse', payload);
+  logEvent(verdict.decision === 'deny' ? 'PreToolUse:deny' : 'PreToolUse', payload, cfg);
   return verdict;
 });

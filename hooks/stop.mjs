@@ -31,7 +31,7 @@ runHook('Stop', (payload) => {
     execution < max &&
     payload.fullyIdle !== false;
 
-  logEvent(eligible ? 'Stop:continue' : `Stop:${reason || 'allow'}`, payload);
+  logEvent(eligible ? 'Stop:continue' : `Stop:${reason || 'allow'}`, payload, cfg);
   if (!eligible) return {};
   return { decision: 'continue', reason: CONTINUE_REASON };
 });

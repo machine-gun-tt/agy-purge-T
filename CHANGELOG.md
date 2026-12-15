@@ -50,14 +50,36 @@
 - 2.35.2–2.39.x 的 Sonar 补丁走 legacy（内嵌清单 + 分支），≥ 2.40 走 stub（入口返回空 slice）。
 - 修 bug：宿主既没有 `lastUserInput` 也没有 `invocationNum` 时会每次调用都注入——现在退化为「一轮一次」。
 
+### 排查与优化（同日第二轮）
+
+**性能**
+
+- hooks 侧减少重复读盘：`dataDir()` 结果按环境缓存；`resolvePrompt()` 复用已读的 state；`logEvent()` 接受调用方传入的 cfg，不再每次重新解析 config.json；turn 哈希只算一次。
+- `findBranchX64` 改用 `Buffer.indexOf` 扫描（原生实现），`sonar status` 441ms → 271ms。
+- 宿主版本读取加临时文件缓存（按 exe 的 mtime/size 失效），`hostCompat` 784ms → 12ms（缓存命中）。
+- `doctor` 自检改在临时数据目录里跑，不再向真实 `state.json` 写 probe 会话，也不再污染事件日志。
+
+**修复**
+
+- `doctor` 误报：`strategy: once` 时去重断言仍按 turn 语义判定；注入层/审批层关闭时仍期望注入/allow；现全部按当前配置判定。
+- `parseArgs`：布尔开关（`--force`、`--json` 等）会吞掉后面的位置参数（`handoff --force porter` 失效）。
+- 本地面板：`/api/shutdown` 未校验 CSRF token；`readBody` 超过 2MB 后请求挂起；页面重复采集状态。
+- `report`：无运行时配置时注入策略显示成 `once`、配置版本显示成 1（实际默认 turn/v3）。
+- `hooks-preview` 未传 sessionStart/toolEvents 选项，与真实 hooks.json 不一致。
+- `sonar apply --dry-run` 输出 `noop` 而非 `plan`。
+- `handoff` 模板写死 `handoff.md`，自定义名称不对。
+- `install.sh` / `hooks/run.cmd` / `hooks/run.sh` 仍回退到 Antigravity.exe（ELECTRON_RUN_AS_NODE），与"不拉起宿主 exe"的决定矛盾——已移除。
+- `install.ps1` 安装后自检只查用户级路径，`-Scope project` 时跳过。
+- `io.mjs` 注释里的非法控制字符。
+
+### 测试
+
+83 项（+5）：doctor 配置感知（once / 注入关 / 审批关 / 不污染真实 state）、`--force` 布尔开关不吞位置参数、handoff 自定义名称模板。
+
 ### 修复（本轮）
 
 - `planSonar` 的 `ops` 数组自引用导致「已打补丁」被误判成「仍有改动」（写入后校验失败）。
 - `test-hook` / `sonar` 子命令取错了位置参数（`args._[1]` → `args._[0]`）。
-
-### 测试
-
-78 项（+15）：`renderHooks` 按需注册、缺 `invocationNum` 不误判新轮、真实注入证据检查、合成 PE 的 Sonar 规划/apply/revert/无备份逆操作/非 PE 报错、model-relay 两条通道与 strong 稿/规则指向、`agy-purge handoff` 生成/不覆盖/校验/命名、宿主版本兼容（解析/比较/最低 2.35.2）、无轮次锚点时不重复注入。
 
 ---
 ## v1.2.2（2026-11-30）

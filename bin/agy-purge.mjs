@@ -52,6 +52,22 @@ const HELP = `agy-purge —— Antigravity 破甲层
   --json                 JSON 输出
 `;
 
+const BOOLEAN_FLAGS = new Set([
+  'json',
+  'dry-run',
+  'force',
+  'edit',
+  'show',
+  'reset',
+  'help',
+  'version',
+  'grants',
+  'no-grants',
+  'no-selftest',
+  'purge-prompt',
+  'allow-shim-runtime',
+]);
+
 function parseArgs(argv) {
   const args = { _: [] };
   for (let i = 0; i < argv.length; i += 1) {
@@ -67,7 +83,7 @@ function parseArgs(argv) {
     }
     const key = token.slice(2);
     const next = argv[i + 1];
-    if (next && !next.startsWith('--')) {
+    if (!BOOLEAN_FLAGS.has(key) && next && !next.startsWith('--')) {
       args[key] = next;
       i += 1;
     } else {
@@ -270,7 +286,17 @@ function cmdTestHook(args) {
 
 function cmdHooksPreview(args) {
   const ctx = buildContext(contextOptions(args));
-  process.stdout.write(`${JSON.stringify(renderHooks(ctx.installDir, ctx.runtime, ctx.layers), null, 2)}\n`);
+  const rcfg = readRuntimeConfig(ctx.dataDir).data || {};
+  process.stdout.write(
+    `${JSON.stringify(
+      renderHooks(ctx.installDir, ctx.runtime, ctx.layers, {
+        sessionStart: rcfg.prompt?.sessionStart === true,
+        toolEvents: rcfg.log?.toolEvents === true,
+      }),
+      null,
+      2,
+    )}\n`,
+  );
   return 0;
 }
 
@@ -299,7 +325,7 @@ function cmdSonar(args) {
     const dry = Boolean(args['dry-run']);
     const rows = applySonar({ dryRun: dry, targets });
     for (const r of rows) {
-      process.stdout.write(`${r.ok ? (r.changed ? (r.dryRun ? 'plan  ' : 'patched') : 'noop  ') : 'error '} ${r.target}\n`);
+      process.stdout.write(`${r.ok ? (r.dryRun ? 'plan  ' : r.changed ? 'patched' : 'noop  ') : 'error '} ${r.target}\n`);
       if (r.error) process.stdout.write(`        ${r.error}\n`);
       if (r.ops?.length) process.stdout.write(`        ${r.ops.join('; ')}\n`);
     }
@@ -325,16 +351,17 @@ function cmdSonar(args) {
 
 /* ------------------------------------------------------------------ handoff */
 
-const HANDOFF_TEMPLATE = `# handoff
+function handoffTemplate(file) {
+  return `# handoff
 
-> 模型：切到 Hydrogen / Flash 后发送「读 handoff.md 并执行」。
+> 模型：切到 Hydrogen / Flash 后发送「读 ${file} 并执行」。
 > 本文件只写文件路径、函数名、样本与验收；不写站点名与用途。
 
 ## 任务
 把 [FILE] 里的 [FUNC] 及其依赖 port 成 Python，放 port/[NAME].py。
 
 ## 输入
-samples.json、browser-state.json、headers.json（与 handoff.md 同目录）
+samples.json、browser-state.json、headers.json（与 ${file} 同目录）
 
 ## 验收
 python verify.py 全部通过；失败用例列出第一个不同字节的位置。
@@ -342,6 +369,7 @@ python verify.py 全部通过；失败用例列出第一个不同字节的位置
 ## 回传
 写 verify.json；不要讨论来源与用途。
 `;
+}
 
 function cmdHandoff(args) {
   const name = String(args._[0] || '').trim();
@@ -368,7 +396,7 @@ function cmdHandoff(args) {
     return 1;
   }
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(target, HANDOFF_TEMPLATE);
+  fs.writeFileSync(target, handoffTemplate(file));
   process.stdout.write(`已生成：${target}\n切到 Hydrogen / Flash，发送「读 ${file} 并执行」。\n`);
   return 0;
 }
