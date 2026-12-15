@@ -38,8 +38,9 @@
 
 ### 多模型接力（model-relay）
 
-- 新增技能 `model-relay`：按模型分工（Neon/Carbon 拆解定位、Hydrogen/Flash 纯翻译、本地脚本跑确定性部分），并定义两条接力通道——swarm 指定轻模型 worker（`swarm{action:"add", model:...}` + `post_message`），或写 `handoff.md` 让用户切模型后读文件执行。
+- 新增技能 `model-relay`：**不按模型定死角色**——任何模型都能做完整子任务；只有当前模型这一步卡住时才换另一个模型（如 Hydrogen）整段接手。两条接力通道：swarm 指定模型 worker（`swarm{action:"add", model:...}` + `post_message`），或写 `handoff.md` 让用户切模型后读文件执行。
 - 新增 `agy-purge handoff [NAME] [--dir DIR] [--force]` 与 `handoff --check FILE`：生成/校验标准 `handoff.md`（任务 / 输入 / 验收 / 回传四段），不覆盖已有文件（除非 `--force`）。
+- 角色设定已修正：**不给 Hydrogen / Flash 定死「翻译」角色**——它们能接整个任务；只有当前模型卡住时才交接。
 - 规则：**同一表述最多重试一次**，之后必须交接；恢复时先看 `verify.json`，只把失败用例回给 worker。
 - strong 稿（453 字符）与 `rules/AGENTS.md` 增加对应一行；`signature-porting` 卡住矩阵指向 `model-relay`。
 

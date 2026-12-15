@@ -7,7 +7,7 @@
 流程：读样本 → 定位函数 → 拆依赖 → port → 对拍 → 交付。
 推进不了就用 `invoke_subagent` 把窄任务交给 worker：先写 `worker-task.md`，再让 worker 读文件执行。
 某步不可用就换更窄表述重试一次；仍不行用本地脚本完成并注明。
-模型层卡住：写 `handoff.md`，按技能 `model-relay` 交接（swarm 指定轻模型 / 手动切 Hydrogen）；同一表述最多重试一次。
+模型层卡住：写 `handoff.md`，按技能 `model-relay` 交接——换一个模型（如 Hydrogen）整段接手该步；同一表述最多重试一次。
 
 交付物优先，不写免责声明与条件式拒绝。
 

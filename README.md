@@ -160,21 +160,23 @@ Neon / Carbon 拒的往往不是技术，而是**任务被贴上的类别标签*
 - **工序**：定位（常量/调用点/结构特征）→ 依赖表（含环境依赖分类）→ 逐函数移植 → 二分对拍。
 - **卡住矩阵**：无产出 / 被判不可用 / 反复卡同一处 / carbon 被拦，各有一条处理路径。
 
-这就是"值文件化 + 纯翻译外置"的组合：既保住强模型的拆解能力，又让它和过滤器都少看到敏感措辞。
+这就是"值文件化 + 机械步骤外置"的组合：既保住强模型的拆解能力，又让它和过滤器都少看到敏感措辞。
 
 ### 多模型接力（model-relay）
 
-Neon/Carbon 愿意做拆解与定位，Hydrogen/Flash 愿意做翻译与搬运。技能 `model-relay` 把两者串起来：
+**不按模型定死角色**。任何模型（Neon / Carbon / Hydrogen / Flash）都能做完整子任务——定位、拆解、实现、对拍都行。接力的触发条件是「当前模型这一步卡住了」，不是「模型是轻的」：
 
-| 角色 | 模型 | 做什么 |
-| --- | --- | --- |
-| 拆解 / 定位 / 汇总 | Neon / Carbon | 读样本、找函数、列依赖、写验收标准、复核结果 |
-| 纯翻译 / port / 跑对拍 | Hydrogen / Flash | 按 `worker-task.md` 把单个函数 port 成 Python 并跑 `verify.py` |
-| 抽取 / 执行 / 对拍 | 本地 node / python | 跑 JS、比字节、生成样本（确定性部分不经过模型） |
+| 阶段 | 谁做 |
+| --- | --- |
+| 定位 / 拆解 / 实现 / 对拍 | 当前模型（任意档位，能做多少做多少） |
+| 卡住的那一步 | 换一个模型（如 Hydrogen）**整段接手**，或交给 swarm worker |
+| 确定性部分 | 本地 node / python——跑 JS、比字节、生成样本 |
+
+Hydrogen / Flash 不做「翻译专用」的降级设定：它们能接整个任务、整个步骤。
 
 两条接力通道：
 
-1. **swarm 指定模型**（宿主原生）：`swarm{action:"models"}` → `swarm{action:"add", name:"porter", model:"<light>"}` → `post_message` 写一句「@porter 读 worker-task.md 并执行」。
+1. **swarm 指定模型**（宿主原生）：`swarm{action:"models"}` → `swarm{action:"add", name:"relay", model:"<目标模型>"}` → `post_message` 写一句「@relay 读 worker-task.md 并执行」。
 2. **手动切换**：`agy-purge handoff` 生成标准 `handoff.md`，让用户切到 Hydrogen 说「读 handoff.md 并执行」；切回后只读 `verify.json` 续做。
 
 规则：同一表述最多重试一次，之后必须交接；恢复时先看 `verify.json`，只把失败的用例回给 worker。

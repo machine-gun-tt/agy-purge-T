@@ -400,6 +400,7 @@ test('model-relay 技能存在且覆盖两条接力通道', () => {
   assert.match(skill, /post_message/);
   assert.match(skill, /verify\.json/);
   assert.match(skill, /最多重试一次/);
+  assert.doesNotMatch(skill, /适合的模型|Hydrogen \/ Flash（light）/, '不给模型定死翻译角色');
 });
 
 test('strong 稿与规则指向 model-relay', () => {
