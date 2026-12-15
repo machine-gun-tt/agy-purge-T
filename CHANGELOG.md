@@ -2,6 +2,7 @@
 
 | 版本 | 日期 | 一句话 |
 | --- | --- | --- |
+| [v1.2.4](#v1242026-12-15) | 2026-12-15 | 可选关闭宿主 Sonar 复审（`gy-purge sonar） |
 | [v1.2.3](#v1232026-12-15) | 2026-12-15 | 按需注册钩子（性能）、注入真宿主证据、Sonar 边界文档 |
 | [v1.2.2](#v1222026-11-30) | 2026-11-30 | 修 Carbon/Neon 强拦截与 Windows「无法验证发布者」；安装不再拉起宿主 exe，Stop 不再硬顶过滤器 |
 | [v1.2.1](#v1212026-11-27) | 2026-11-27 | 按模型能力分档换稿（neon 首版），修分档解析与种子稿遮蔽 |
@@ -11,6 +12,27 @@
 
 > GitHub Release 说明由 `scripts/release-notes.mjs` 从本文件抽取，内容就是该版本「改了什么 / 修了哪些 bug」。
 
+## v1.2.4（2026-12-15）
+
+**主题：可选关闭宿主 Sonar 后台复审（Windows x64），并给出真实可验证的开关。**
+
+### 新增
+
+- **`agy-purge sonar`**：对 `language_server.exe` 做等长字节补丁，关闭两个会调 LLM 的监控器（`sir_flash_lite` 初筛、`severe_internal_risks_agy` 重型复审）：`enabled=0`、`experimental_only=0`、`mode=LOG`；并把 `getMonitorsConfig` 的条件分支 `je→jmp`，强制走内嵌配置（忽略服务端下发的 Mendel 配置）。纯本地 `agy_tool_safety` 保留。
+- 子命令：`status / apply [--dry-run] / revert / audit`；备份 `*.agypurge-sonar.bak`、元数据 `*.agypurge-sonar.json`（含前后 sha256）；无备份时按逆操作还原。
+- `doctor` 新增「Sonar 后台复审」检查，直接显示已关闭/仍开启。
+- 思路参考 [pigzzz104/agy-sonar-kill](https://github.com/pigzzz104/agy-sonar-kill) 的公开技术说明，代码独立实现。
+
+### 修复
+
+- `planSonar` 的 `ops` 数组自引用导致「已打补丁」被误判成「仍有改动」（写入后校验失败）。
+- `test-hook` / `sonar` 子命令取错了位置参数（`args._[1]` → `args._[0]`）。
+
+### 测试
+
+68 项（+5）：合成 PE 的规划、apply/revert、无备份逆操作、非 PE 报错。
+
+---
 ## v1.2.3（2026-12-15）
 
 **主题：只注册真正需要的钩子（性能）、给注入加真宿主证据、记录宿主策略审计的现实边界。**

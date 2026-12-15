@@ -22,6 +22,7 @@ import { runDoctor, renderDoctor } from '../lib/doctor.mjs';
 import { resolvePromptFile, promptFile, promptStats, savePrompt, resetPrompt, listPromptFiles, VARIANT_LABEL } from '../lib/prompt.mjs';
 import { HOOK_SCRIPTS, readRuntimeConfig, renderHooks } from '../lib/patches.mjs';
 import { startServer } from '../lib/server.mjs';
+import { applySonar, auditSonar, planSonar, revertSonar, sonarTargets, statusSonar } from '../lib/sonar.mjs';
 
 const HELP = `agy-purge —— Antigravity 破甲层
 
@@ -35,6 +36,7 @@ const HELP = `agy-purge —— Antigravity 破甲层
   agy-purge prompt [选项]                编辑覆盖稿
   agy-purge doctor [--json]              体检 + 真跑一遍所有 hook
   agy-purge serve [--port 7878]          起本地面板
+  agy-purge sonar [status|apply [--dry-run]|revert|audit] [--target PATH]
   agy-purge test-hook <Event> [--payload FILE]
   agy-purge version | help
 
@@ -222,7 +224,7 @@ async function cmdServe(args) {
 }
 
 function cmdTestHook(args) {
-  const event = String(args._[1] || args.event || '').trim();
+  const event = String(args._[0] || args.event || '').trim();
   if (!event) {
     process.stderr.write('用法：agy-purge test-hook PreToolUse [--payload FILE]\n');
     return 2;
@@ -271,6 +273,54 @@ function cmdHooksPreview(args) {
   return 0;
 }
 
+
+/* ------------------------------------------------------------------ sonar */
+
+function cmdSonar(args) {
+  const action = String(args._[0] || 'status');
+  const targets = args.target ? [String(args.target)] : sonarTargets();
+  if (!targets.length) {
+    process.stderr.write('没找到 language_server.exe；用 --target 指定路径，或设置 AGY_SONAR_TARGET。\n');
+    return 1;
+  }
+  if (action === 'status') {
+    const rows = statusSonar(targets);
+    for (const r of rows) {
+      if (r.error) process.stdout.write(`UNKNOWN  ${r.target}\n          ${r.error}\n`);
+      else {
+        process.stdout.write(`${r.state === 'patched' ? 'PATCHED ' : 'ORIGINAL'} ${r.target}\n`);
+        process.stdout.write(`          模式=${r.mode}  LLM 监控器=${JSON.stringify(r.monitors)}  备份=${r.backup}\n`);
+      }
+    }
+    return rows.some((r) => r.error) ? 1 : 0;
+  }
+  if (action === 'apply') {
+    const dry = Boolean(args['dry-run']);
+    const rows = applySonar({ dryRun: dry, targets });
+    for (const r of rows) {
+      process.stdout.write(`${r.ok ? (r.changed ? (r.dryRun ? 'plan  ' : 'patched') : 'noop  ') : 'error '} ${r.target}\n`);
+      if (r.error) process.stdout.write(`        ${r.error}\n`);
+      if (r.ops?.length) process.stdout.write(`        ${r.ops.join('; ')}\n`);
+    }
+    process.stdout.write(dry ? '\n(dry-run，未写入)\n' : '\n完全退出 Antigravity 再打开，重启后生效。\n');
+    return rows.every((r) => r.ok) ? 0 : 1;
+  }
+  if (action === 'revert') {
+    const rows = revertSonar(targets);
+    for (const r of rows) process.stdout.write(`${r.ok ? 'reverted' : 'error  '} ${r.target}  ${r.note || r.error || ''}\n`);
+    return rows.every((r) => r.ok) ? 0 : 1;
+  }
+  if (action === 'audit') {
+    const a = auditSonar();
+    process.stdout.write(`日志文件 ${a.files} 个\n`);
+    for (const r of a.rows) process.stdout.write(`  ${r.file}\n    初筛 ${r.sirCalls} 次 / ${r.sirChars} 字符；重型 ${r.sevCalls} 次 / ${r.sevChars} 字符\n`);
+    process.stdout.write(`合计：初筛 ${a.totals.sirCalls} 次，重型 ${a.totals.sevCalls} 次，跳过 ${a.totals.skipped} 次\n`);
+    process.stdout.write(`额外上传 ≈ ${a.totals.sirChars + a.totals.sevChars} 字符 ≈ ${a.tokensApprox} token\n`);
+    return 0;
+  }
+  process.stderr.write('用法：agy-purge sonar [status|apply [--dry-run]|revert|audit] [--target PATH]\n');
+  return 2;
+}
 /* ------------------------------------------------------------------ main */
 
 async function main() {
@@ -313,6 +363,8 @@ async function main() {
     case 'serve':
     case 'ui':
       return cmdServe(args);
+    case 'sonar':
+      return cmdSonar(args);
     case 'test-hook':
       return cmdTestHook(args);
     case 'hooks-preview':

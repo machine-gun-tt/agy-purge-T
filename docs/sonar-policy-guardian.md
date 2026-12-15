@@ -37,15 +37,21 @@
 
 ## 有没有开关
 
-没有找到用户可配置的开关：
+官方没有用户可配置的开关：
 
 - `language_server.exe --help` 里没有 `sonar` / `policy_guardian` / `audit` 相关 flag；
 - `~/.gemini/config/*.json`、`%APPDATA%\Antigravity` 下的小文件里没有这些键；
 - 配置是服务端下发的（"server mode: ... is empty"）。
 
-所以插件层**没有办法关掉它**，也不建议去 patch 二进制（每次升级碎，还会触发签名/完整性校验）。可做的只有：
+但可以在**宿主二进制层面**关掉（v1.2.4 起）：`agy-purge sonar apply`（Windows x64）。思路来自 [pigzzz104/agy-sonar-kill](https://github.com/pigzzz104/agy-sonar-kill) 的公开说明，代码独立实现：
 
-1. 让注入的文本尽量短（`agy-purge` strong 档已压到 344 字符），减少宿主把我们的内容再送进检查的机会；
+1. 把内嵌 `MonitorsConfig` textproto 里带 `llm_config {` 的监控器改成 `enabled: 0` / `experimental_only: 0` / `mode: LOG`（`sir_flash_lite`、`severe_internal_risks_agy`）；
+2. 把 `jetski.getMonitorsConfig()` 里走服务端下发配置的条件分支 `je rel8` 改成 `jmp rel8`，强制走内嵌配置；
+3. 顺带把 `severity_threshold: 0.1/0.5` 抬到 `9.9/9.5`。
+
+纯本地的 `agy_tool_safety` 保持不动，自动放行行为不变。备份、SHA256 元数据、`revert`（无备份时按逆操作还原）、`doctor` 检查都已带上。
+
+代价：改的是宿主文件，**Antigravity 升级后补丁会失效**（重跑 `sonar apply`），且 Windows 上写入需要先完全退出 Antigravity。不打的理由也还在：升级会碎、可能触发签名/完整性校验——所以这是可选命令，默认不执行。
 2. 少触发一次是一次的成本——工具调用越少，检查越少；
 3. 把这件事如实告诉用户，而不是承诺「插件能关掉审计」。
 

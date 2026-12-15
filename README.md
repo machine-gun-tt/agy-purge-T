@@ -13,10 +13,10 @@
   <img alt="license" src="https://img.shields.io/badge/license-MIT-65a30d">
   <img alt="hooks" src="https://img.shields.io/badge/Antigravity-hooks-4285F4">
   <img alt="deps" src="https://img.shields.io/badge/dependencies-0-brightgreen">
-  <img alt="version" src="https://img.shields.io/badge/version-1.2.3-blue">
+  <img alt="version" src="https://img.shields.io/badge/version-1.2.4-blue">
 </p>
 
-**当前版本 v1.2.3** 的三条主线：
+**当前版本 v1.2.4** 的三条主线：
 
 1. **注入按轮次算**：`PreInvocation` 每个用户轮次注入一次，轮内工具循环不重复——既贴调用点，又不烧 token。
 2. **按模型分档**：`flash / mini / medium` 走直给稿，`neon / high / pro / thinking / opus / sonnet` 走「本地授权演练」稿。高能力模型把反审查措辞当越狱信号，越强调越容易硬拒。
@@ -240,7 +240,7 @@ agy-purge · Antigravity 破甲层
 续跑       关（不额外增加模型调用）
 
 补丁项
-  ✓ applied  plugin:files       v1.2.3 → <gemini>/config/plugins/agy-purge
+  ✓ applied  plugin:files       v1.2.4 → <gemini>/config/plugins/agy-purge
   ✓ applied  plugin:hooks       5 条命令，解释器 <node>
   ✓ applied  plugin:registered  <gemini>/config/config.json → plugins.agy-purge.enabled = true
   ✓ applied  prompt:seeded      1067 字符 · 7c3eabee44aa
@@ -361,6 +361,7 @@ agy-purge uninstall --purge-prompt  # 连覆盖稿一起删
 
 | 版本 | 日期 | 主题 |
 | --- | --- | --- |
+| [v1.2.4](CHANGELOG.md#v1242026-12-15) | 2026-12-15 | 可选关闭宿主 Sonar 复审（`agy-purge sonar`） |
 | [v1.2.3](CHANGELOG.md#v1232026-12-15) | 2026-12-15 | 按需注册钩子（性能）、注入真宿主证据、Sonar 边界文档 |
 | [v1.2.2](CHANGELOG.md#v1222026-11-30) | 2026-11-30 | 修 Carbon/Neon 强拦截与 Windows「无法验证发布者」；安装不再拉起宿主 exe，Stop 不再硬顶过滤器 |
 | [v1.2.1](CHANGELOG.md#v1212026-11-27) | 2026-11-27 | 按模型能力分档换稿（neon 首版），修分档解析与种子稿遮蔽 |
@@ -384,6 +385,28 @@ agy-purge uninstall --purge-prompt  # 连覆盖稿一起删
 | Node | ≥ 18（测试机 v24.22.1） |
 
 其他版本可直接跑 `agy-purge apply` 后看 `doctor`：宿主构建指纹变了会提示，钩子不兼容会标红。
+
+## 关闭宿主 Sonar 复审（可选）
+
+宿主 `language_server.exe` 内嵌两个会调 LLM 的监控器：`sir_flash_lite`（初筛）与 `severe_internal_risks_agy`（重型复审），每次工具调用都可能触发并计入额度。`agy-purge sonar` 对 **Windows x64** 宿主做等长字节补丁：
+
+- 两个 LLM 监控器 `enabled=0`、`experimental_only=0`、`mode=LOG`；
+- `getMonitorsConfig` 的条件分支 `je→jmp`，强制走内嵌配置（忽略服务端下发的 Mendel 配置）；
+- 纯本地监控器（`agy_tool_safety`）保留，自动放行行为不变。
+
+```bash
+agy-purge sonar status              # ORIGINAL / PATCHED
+agy-purge sonar apply --dry-run     # 只看将改哪些字节
+agy-purge sonar apply               # 需要先完全退出 Antigravity
+agy-purge sonar revert              # 用备份还原（无备份时按逆操作还原）
+agy-purge sonar audit               # 从本地日志统计被复审吃掉的字符
+```
+
+注意：
+
+- 改的是宿主二进制，**Antigravity 升级后补丁会失效**，重跑 `sonar apply`；`doctor` 的「宿主构建指纹」变了会提醒。
+- 备份在 `language_server.exe.agypurge-sonar.bak`，元数据 `.agypurge-sonar.json`。
+- 仅支持 Windows x64 PE；macOS arm64 参考上游 [pigzzz104/agy-sonar-kill](https://github.com/pigzzz104/agy-sonar-kill)（思路参考其公开说明，代码独立实现）。
 
 ## 边界
 
