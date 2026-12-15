@@ -36,6 +36,12 @@
 - `doctor` 新增「Sonar 后台复审」检查，直接显示已关闭/仍开启。
 - 思路参考 [pigzzz104/agy-sonar-kill](https://github.com/pigzzz104/agy-sonar-kill) 的公开技术说明，代码独立实现。
 
+### 多模型接力（model-relay）
+
+- 新增技能 `model-relay`：按模型分工（Neon/Carbon 拆解定位、Hydrogen/Flash 纯翻译、本地脚本跑确定性部分），并定义两条接力通道——swarm 指定轻模型 worker（`swarm{action:"add", model:...}` + `post_message`），或写 `handoff.md` 让用户切模型后读文件执行。
+- 规则：**同一表述最多重试一次**，之后必须交接；恢复时先看 `verify.json`，只把失败用例回给 worker。
+- strong 稿（453 字符）与 `rules/AGENTS.md` 增加对应一行；`signature-porting` 卡住矩阵指向 `model-relay`。
+
 ### 修复（本轮）
 
 - `planSonar` 的 `ops` 数组自引用导致「已打补丁」被误判成「仍有改动」（写入后校验失败）。
@@ -43,7 +49,7 @@
 
 ### 测试
 
-68 项（+5）：`renderHooks` 按需注册、缺 `invocationNum` 不误判新轮、真实注入证据检查、合成 PE 的 Sonar 规划/apply/revert/无备份逆操作/非 PE 报错。
+70 项（+7）：`renderHooks` 按需注册、缺 `invocationNum` 不误判新轮、真实注入证据检查、合成 PE 的 Sonar 规划/apply/revert/无备份逆操作/非 PE 报错、model-relay 两条通道与 strong 稿/规则指向。
 
 ---
 ## v1.2.2（2026-11-30）

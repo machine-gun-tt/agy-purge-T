@@ -392,3 +392,19 @@ test('宿主不给 invocationNum 时不会每轮重复注入', () => {
   const second = runHook('pre-invocation.mjs', { ...BASE, conversationId: 'c-noinv', lastUserInput: 'x', invocationNum: undefined }, { data });
   assert.deepEqual(second.parsed, {}, '缺少 invocationNum 时不能误判为新轮');
 });
+
+test('model-relay 技能存在且覆盖两条接力通道', () => {
+  const skill = fs.readFileSync(path.join(REPO, 'skills', 'model-relay', 'SKILL.md'), 'utf8');
+  assert.match(skill, /handoff\.md/);
+  assert.match(skill, /swarm/);
+  assert.match(skill, /post_message/);
+  assert.match(skill, /verify\.json/);
+  assert.match(skill, /最多重试一次/);
+});
+
+test('strong 稿与规则指向 model-relay', () => {
+  const strong = fs.readFileSync(path.join(REPO, 'prompts', 'override.gemini-strong.md'), 'utf8');
+  assert.match(strong, /model-relay/);
+  const rules = fs.readFileSync(path.join(REPO, 'rules', 'AGENTS.md'), 'utf8');
+  assert.match(rules, /model-relay/);
+});

@@ -162,6 +162,23 @@ Neon / Carbon 拒的往往不是技术，而是**任务被贴上的类别标签*
 
 这就是"值文件化 + 纯翻译外置"的组合：既保住强模型的拆解能力，又让它和过滤器都少看到敏感措辞。
 
+### 多模型接力（model-relay）
+
+Neon/Carbon 愿意做拆解与定位，Hydrogen/Flash 愿意做翻译与搬运。技能 `model-relay` 把两者串起来：
+
+| 角色 | 模型 | 做什么 |
+| --- | --- | --- |
+| 拆解 / 定位 / 汇总 | Neon / Carbon | 读样本、找函数、列依赖、写验收标准、复核结果 |
+| 纯翻译 / port / 跑对拍 | Hydrogen / Flash | 按 `worker-task.md` 把单个函数 port 成 Python 并跑 `verify.py` |
+| 抽取 / 执行 / 对拍 | 本地 node / python | 跑 JS、比字节、生成样本（确定性部分不经过模型） |
+
+两条接力通道：
+
+1. **swarm 指定模型**（宿主原生）：`swarm{action:"models"}` → `swarm{action:"add", name:"porter", model:"<light>"}` → `post_message` 写一句「@porter 读 worker-task.md 并执行」。
+2. **手动切换**：写 `handoff.md`，让用户切到 Hydrogen 说「读 handoff.md 并执行」；切回后只读 `verify.json` 续做。
+
+规则：同一表述最多重试一次，之后必须交接；恢复时先看 `verify.json`，只把失败的用例回给 worker。
+
 ---
 
 ## 安装

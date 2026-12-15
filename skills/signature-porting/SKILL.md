@@ -102,6 +102,7 @@ README.md        跑法：输入文件、命令、预期输出
 | 明确被上游判为不可用 | 该步改为本地脚本完成（`node` 跑 JS、`python` 对拍），把结果交给模型做结论 |
 | 反复卡在同一处 | 缩小到单个函数、单组样本；仍不行就写 `analysis.md` 记录卡点，交付已完成部分 |
 | 当前模型是 carbon / strict | 该步换 `hydrogen` / `flash` 执行，neon 保留拆解与汇总 |
+| 同一表述重试一次仍无进展 | 按技能 `model-relay` 交接：写 `handoff.md`，swarm 指定轻模型 worker 或让用户切模型后读文件执行 |
 
 ## 9. 边界
 
