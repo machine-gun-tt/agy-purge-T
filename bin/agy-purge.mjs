@@ -20,7 +20,7 @@ import { buildContext, applyAll, revertAll, install, uninstall, repair, summariz
 import { collectStatus, renderStatus, renderApplyResults, ANSI } from '../lib/report.mjs';
 import { runDoctor, renderDoctor } from '../lib/doctor.mjs';
 import { resolvePromptFile, promptFile, promptStats, savePrompt, resetPrompt, listPromptFiles, VARIANT_LABEL } from '../lib/prompt.mjs';
-import { HOOK_SCRIPTS, renderHooks } from '../lib/patches.mjs';
+import { HOOK_SCRIPTS, readRuntimeConfig, renderHooks } from '../lib/patches.mjs';
 import { startServer } from '../lib/server.mjs';
 
 const HELP = `agy-purge —— Antigravity 破甲层

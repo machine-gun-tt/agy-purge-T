@@ -110,9 +110,9 @@ test('layers 参数只影响 hooks 启用位', () => {
   const { ctx } = install({ root, layers: { inject: true, gate: false, continue: false, log: false } });
   const hooks = JSON.parse(fs.readFileSync(path.join(ctx.installDir, 'hooks.json'), 'utf8'));
   assert.equal(hooks['agy-purge-inject'].enabled, true);
-  assert.equal(hooks['agy-purge-gate'].enabled, false);
-  assert.equal(hooks['agy-purge-continue'].enabled, false);
-  assert.equal(hooks['agy-purge-log'].enabled, false);
+  assert.equal(hooks['agy-purge-gate'], undefined, 'gate 层关闭时不注册 PreToolUse');
+  assert.equal(hooks['agy-purge-continue'], undefined, '续跑层关闭时不注册 Stop');
+  assert.equal(hooks['agy-purge-log'], undefined, '审计层关闭时不注册 PostToolUse');
 });
 
 test('apply 把 v1 运行时配置迁移到 v3 并落盘', () => {

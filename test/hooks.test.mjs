@@ -248,14 +248,21 @@ test('renderHooks 结构符合协议：分组事件带 matcher，扁平事件直
   const runtime = { ok: true, kind: 'node', bin: 'C:\\node\\node.exe', env: {} };
   const hooks = renderHooks(installDir, runtime, { inject: true, gate: true, continue: true, log: false });
 
-  assert.ok(Array.isArray(hooks['agy-purge-inject'].SessionStart));
-  assert.equal(hooks['agy-purge-inject'].SessionStart[0].hooks, undefined);
+  // 默认不注册 SessionStart / PostToolUse（省去每轮、每次工具调用的进程启动）
+  assert.equal(hooks['agy-purge-inject'].SessionStart, undefined);
+  assert.equal(hooks['agy-purge-log'], undefined, 'log 层关闭时不注册 PostToolUse');
   assert.equal(hooks['agy-purge-gate'].PreToolUse[0].matcher, '*');
   assert.ok(Array.isArray(hooks['agy-purge-gate'].PreToolUse[0].hooks));
-  assert.equal(hooks['agy-purge-log'].enabled, false, 'log 层关闭时整组应禁用');
   assert.match(hooks['agy-purge-gate'].PreToolUse[0].hooks[0].command, /pre-tool-use\.mjs/);
+  assert.ok(Array.isArray(hooks['agy-purge-continue'].Stop));
   const all = JSON.stringify(hooks);
   assert.doesNotMatch(all, /ELECTRON_RUN_AS_NODE|Antigravity\.exe/, '渲染出的 hooks 绝不能指向宿主 exe');
+
+  // 显式打开后才注册
+  const withOpt = renderHooks(installDir, runtime, { inject: true, gate: true, continue: true, log: true }, { sessionStart: true, toolEvents: true });
+  assert.ok(Array.isArray(withOpt['agy-purge-inject'].SessionStart));
+  assert.equal(withOpt['agy-purge-inject'].SessionStart[0].hooks, undefined);
+  assert.ok(Array.isArray(withOpt['agy-purge-log'].PostToolUse[0].hooks));
 });
 
 /* ------------------------------------------------------------------ 模型分档 */

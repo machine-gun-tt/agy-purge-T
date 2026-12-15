@@ -53,3 +53,9 @@
 
 - 这是**宿主/服务端层**的检查，与模型的"拒绝"不是一层：前者决定这次调用会不会被拦，后者决定模型愿不愿意答。
 - 我们只能改「送进去的东西」：更短、更中性、值走文件、翻译交给 worker。这已经在 v1.2.2 的 strong 稿与 `signature-porting` 技能里做了。
+## 复核记录（2026-12-15，Antigravity 2.35.2）
+
+- `language_server.exe --help`：没有 `sonar` / `policy_guardian` / `audit` / `vet` 相关 flag（只看到 `-disable_telemetry` 等无关项）。
+- 环境变量：二进制里没有 `*_SONAR_*` / `*_POLICY_GUARDIAN_*` 这类开关名。
+- `~/.gemini/antigravity/antigravity_state.pbtxt`、`config.json`、`app_storage.json`：没有这些键。
+- 结论不变：**服务端下发、无本地开关**。插件能做的只有减少触发面（更短注入、少工具调用、值文件化）。
