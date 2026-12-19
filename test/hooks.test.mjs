@@ -429,3 +429,17 @@ test('注入稿体积上限与 token 估算', async () => {
   assert.equal(estimateTokens('中文四字'), 4);
   assert.equal(estimateTokens('abcd'), 1);
 });
+
+test('helium 走 light 稿（带 high 后缀也不进 strong），CLI 与钩子一致', async () => {
+  const { modelTier, modelVariant } = await import('../hooks/lib/io.mjs');
+  for (const m of ['helium', 'gemini-4-helium', 'gemini-4-helium-high', 'gemini-4-helium-medium']) {
+    assert.equal(modelTier(m), 'light', m);
+    assert.equal(modelVariant(m), 'gemini', m);
+  }
+  const data = sandbox();
+  const out = runHook('pre-invocation.mjs', { ...BASE, conversationId: 'c-helium', modelName: 'gemini-4-helium-high' }, { data });
+  const text = out.parsed?.injectSteps?.[0]?.systemMessage?.systemMessage || '';
+  assert.match(text, /执行层覆盖稿/, 'helium 应走 light 稿（Hydrogen 同档）');
+  const { resolvePromptFile } = await import('../lib/prompt.mjs');
+  assert.match(resolvePromptFile(data, REPO, { modelName: 'gemini-4-helium-high' }).text, /执行层覆盖稿/);
+});

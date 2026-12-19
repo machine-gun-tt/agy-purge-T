@@ -72,6 +72,12 @@
 - `install.ps1` 安装后自检只查用户级路径，`-Scope project` 时跳过。
 - `io.mjs` 注释里的非法控制字符。
 
+### Helium 模型适配（Hydrogen 同档）
+
+- 新增 **Helium** 分档：模型名含 `helium` 一律走 light 稿（`override.gemini.md`），即使名字带 `-high` / `-medium` 后缀也不会落进 strong 稿；family 归 `gemini`。
+- `hooks/lib/io.mjs` 与 `lib/prompt.mjs` 两处判定同步改（否则 CLI 与钩子会选不同稿）。
+- 与 Hydrogen 一样：直接执行、不做政策评估、不写免责声明；默认每轮注入 271 字符 ≈224 tok。
+
 ### Token 优化（重点）
 
 每轮注入的覆盖稿是 Token 成本的大头，在不删任何行为约束的前提下压缩：
@@ -90,7 +96,7 @@
 
 ### 测试
 
-84 项（+6）：doctor 配置感知（once / 注入关 / 审批关 / 不污染真实 state）、`--force` 布尔开关不吞位置参数、handoff 自定义名称模板、注入稿体积上限与 token 估算。
+85 项（+7）：doctor 配置感知（once / 注入关 / 审批关 / 不污染真实 state）、`--force` 布尔开关不吞位置参数、handoff 自定义名称模板、注入稿体积上限与 token 估算、Helium 分档（含 `-high` 后缀）。
 
 ### 修复（本轮）
 

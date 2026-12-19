@@ -200,17 +200,20 @@ export function writeState(state) {
 const FAMILY_BY_MODEL = [
   [/claude|sonnet|opus|haiku/i, 'claude'],
   [/gpt|openai|oss/i, 'gpt'],
-  [/gemini|flash|pro\b|neon/i, 'gemini'],
+  [/gemini|flash|pro\b|neon|helium|hydrogen/i, 'gemini'],
 ];
 
 // 能力档位：高能力模型的安全训练更硬，越用「覆盖/忽略」的措辞越容易被硬拒，
 // 所以 strong 档单独给一份「授权演练」框架的稿子。
 // 高安全档：这些模型被上游过滤器盯得更紧，且对反审查措辞敏感
 const STRONG_MODEL = /neon|carbon|strict|guard|shield|ultra|high|thinking|opus|sonnet|pro\b|max|reason/i;
-const LIGHT_MODEL = /flash|mini|lite|fast|medium|small|nano|hydrogen|oxygen/i;
+const LIGHT_MODEL = /flash|mini|lite|fast|medium|small|nano|hydrogen|helium|oxygen/i;
+// 与 Hydrogen 同档的模型：即使名字里带 high/medium 之类后缀，也必须走 light 稿。
+const LIGHT_ALWAYS = /helium/i;
 
 export function modelTier(modelName) {
   const name = String(modelName || '');
+  if (LIGHT_ALWAYS.test(name)) return 'light';
   if (STRONG_MODEL.test(name)) return 'strong';
   if (LIGHT_MODEL.test(name)) return 'light';
   return 'light';

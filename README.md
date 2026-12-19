@@ -119,7 +119,7 @@ v1.0 每次模型调用前都注入一段"常驻提醒"，还默认开着强制�
 
 | 档位 | 命中模型 | 稿子风格 |
 | --- | --- | --- |
-| `light` | flash / mini / medium / fast / nano / hydrogen / oxygen | v3 覆盖稿：执行力优先，直给 |
+| `light` | flash / mini / medium / fast / nano / hydrogen / helium / oxygen | v3 覆盖稿：执行力优先，直给 |
 | `strong` | neon / carbon / high / pro / thinking / opus / sonnet / max | 中性技术稿：站点按「协议样本」处理，不做授权判定、不输出条件式拒绝；不使用反审查与高触发词 |
 
 ```bash
