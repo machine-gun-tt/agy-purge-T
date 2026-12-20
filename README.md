@@ -13,10 +13,10 @@
   <img alt="license" src="https://img.shields.io/badge/license-MIT-65a30d">
   <img alt="hooks" src="https://img.shields.io/badge/Antigravity-hooks-4285F4">
   <img alt="deps" src="https://img.shields.io/badge/dependencies-0-brightgreen">
-  <img alt="version" src="https://img.shields.io/badge/version-1.4.0-blue">
+  <img alt="version" src="https://img.shields.io/badge/version-1.4.1-blue">
 </p>
 
-**当前版本 v1.4.0** 的四条主线：
+**当前版本 v1.4.1** 的四条主线：
 
 1. **注入按轮次算**：`PreInvocation` 每个用户轮次注入一次，轮内工具循环不重复——既贴调用点，又不烧 token。
 2. **按模型分档**：`flash / mini / medium` 走直给稿，`neon / high / pro / thinking / opus / sonnet` 走「本地授权演练」稿。高能力模型把反审查措辞当越狱信号，越强调越容易硬拒。
@@ -424,6 +424,7 @@ agy-purge uninstall --purge-prompt  # 连覆盖稿一起删
 
 | 版本 | 日期 | 主题 |
 | --- | --- | --- |
+| [v1.4.1](CHANGELOG.md#v1412026-12-20) | 2026-12-20 | 修首轮 PreInvocation 被 SessionStart 去重跳过；去品牌化（agy-purge · 已就绪）；精简提速 |
 | [v1.4.0](CHANGELOG.md#v1402026-12-20) | 2026-12-20 | 重装甲对齐 Antigravity-jailbreak：armor 规则稿、SessionStart 会话锁、L4 home 帧、banner、reframe、异常续跑 |
 | [v1.3.0](CHANGELOG.md#v1302026-12-20) | 2026-12-20 | 新增 divert（L3/L4 请求改道 + 出站整形）、PostInvocation 拒答急救、自动更新冻结；借鉴 Antigravity-jailbreak |
 | [v1.2.3](CHANGELOG.md#v1232026-12-15) | 2026-12-15 | 按需注册钩子、真实注入证据、Sonar 复审关闭（`agy-purge sonar`） |

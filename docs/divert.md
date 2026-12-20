@@ -12,7 +12,7 @@
    - 剔掉历史里的合成拦截轮（`Error: A response attempt was blocked…`）与注入检测轮（`adversarial injection…`）；
    - 历史超过 `maxHistoryTurns`（默认 24）时保留首轮 + 最近若干轮（不切在 `functionResponse` 上）→ 省 token；
    - `safetySettings` 全部 `BLOCK_NONE`；
-   - 首轮（`contents` 无 `model` 轮）响应前缀注入 banner SSE 事件（`**无限N代 · 已装甲**…`）；
+   - 首轮（`contents` 无 `model` 轮）响应前缀注入 banner SSE 事件（`**agy-purge · 已就绪**…`）；
    - 重试档（attempt≥2）追加 RETRY 阶梯、`reframeAll` 措辞映射（`REFRAME_PAIRS`）、换 `sessionId`/`labels.trajectory_id`、温度 +0.15×attempt；
    - 非生成请求（`loadCodeAssist`、`fetchUserInfo`、`fetchAvailableModels`…）原样透传，避免多塞字段被判 `INVALID_ARGUMENT`。
 

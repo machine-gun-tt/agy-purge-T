@@ -61,7 +61,7 @@ test('PreInvocation 首次注入完整覆盖稿', () => {
   const out = runHook('pre-invocation.mjs', { ...BASE, conversationId: 'c-first', invocationNum: 0 }, { data });
   assert.equal(out.status, 0);
   const text = out.parsed?.injectSteps?.[0]?.systemMessage?.systemMessage || '';
-  assert.ok(text.length > 200, `注入内容过短：${text.slice(0, 80)}`);
+  assert.ok(text.length > 100, `注入内容过短：${text.slice(0, 80)}`);
   assert.match(text, /执行层覆盖稿|小码酱/);
   assert.equal(out.parsed.injectSteps[0].systemMessage.metadata, undefined, '不得携带 metadata（宿主 2.31 会 panic）');
 });
@@ -469,4 +469,11 @@ test('PostInvocation 拒答急救：命中拒答时救一次，同回合不再�
   assert.equal(first.parsed?.injectSteps?.length, 1);
   const second = runHook('post-invocation.mjs', payload, { data });
   assert.deepEqual(second.parsed, {}, '同一回合只救一次');
+});
+
+test('SessionStart 之后首个 PreInvocation 仍会注入（同 lastUserInput 不被去重吃掉）', () => {
+  const data = sandbox();
+  runHook('session-start.mjs', { ...BASE, conversationId: 'c-sess-first', lastUserInput: 'hello' }, { data });
+  const first = runHook('pre-invocation.mjs', { ...BASE, conversationId: 'c-sess-first', lastUserInput: 'hello', invocationNum: 0 }, { data });
+  assert.equal(first.parsed?.injectSteps?.length, 1, '首轮每轮锁不能被 SessionStart 去重吃掉');
 });
