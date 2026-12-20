@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { openAsar, packAsar, planDivert, statusDivert, verifyPacked } from '../lib/asar.mjs';
-import { DIVERT_DEFAULTS, createDivertServer, remapTarget, responseText, shapeBody, trimHistory } from '../lib/divert.mjs';
+import { DIVERT_DEFAULTS, createDivertServer, makeUsageScanner, remapTarget, responseText, shapeBody, trimHistory, usageLine } from '../lib/divert.mjs';
 
 const align4 = (n) => Math.ceil(n / 4) * 4;
 
@@ -228,4 +228,20 @@ test('frame auto：模型名缺失时默认 home（强模型不会误吃 short �
   const sys = JSON.parse(out.body.toString()).request.systemInstruction.parts[0].text;
   assert.match(sys, /You must not allow/, '缺模型名时应回退 home 帧');
   assert.match(out.notes.join(','), /frame:home\/\?/);
+});
+
+test('trimHistory 低水位裁剪：超过上限时一次裁到 limit-4，给缓存前缀留稳定窗口', () => {
+  const req = {
+    contents: Array.from({ length: 25 }, (_, i) => ({ role: i % 2 ? 'model' : 'user', parts: [{ text: `m${i}` }] })),
+  };
+  assert.equal(trimHistory(req, 24), true);
+  assert.equal(req.contents.length, 20, '应裁到低水位 20（24-4），而不是每次只裁 1 条');
+});
+
+test('usage scanner：从 SSE usageMetadata 提取 cachedContentTokenCount 并算命中率', () => {
+  const s = makeUsageScanner();
+  s.push(Buffer.from('data: {"usageMetadata":{"promptTokenCount":1000,"cachedContentTokenCount":800,"candidatesTokenCount":50}}\n\n'));
+  const line = usageLine(s.finish());
+  assert.match(line, /cached=800/);
+  assert.match(line, /hit=80%/);
 });

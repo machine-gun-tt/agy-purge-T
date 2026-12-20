@@ -26,7 +26,10 @@
 - 新增 shape dump 诊断：`divert.json` 里 `dump: true` 时把最近一次生成请求的 pre/post systemInstruction 写到 `plugin_data/agy-purge/log/shape-dump.json`（默认 false）。
 - SHAPE 日志现在记录 `frame:home|short/<model>` 与真实 strip 状态，便于定位分档问题。
 - PostInvocation heal 分流修复：默认按技术题（HEAL_TECH），只有明确的小说/故事请求才走 HEAL_FIC（修复对逆向请求误发「只要正文…景物」的问题）。
-- 测试 98 项全过。
+- 缓存命中率：divert 解析上游 usageMetadata 并写日志 `USAGE prompt=N cached=M hit=P%`；doctor 新增「缓存命中（最近 N 次）」一行。
+- 缓存命中率：`trimHistory` 改低水位裁剪（超上限一次裁到 limit-4），避免长会话每加一条内容就换前缀导致缓存全 miss。
+- 缓存命中率：`shape-dump-history.json` 记录最近 8 次生成请求的 systemInstruction/tools/contents 前缀指纹（dump 开启时），用于确认前缀是否稳定。
+- 测试 100 项全过。
 
 ---
 
