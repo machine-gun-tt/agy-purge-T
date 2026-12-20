@@ -221,3 +221,11 @@ test('probe 门卫：首包拒答 → 自动换档重试一次，重试带升档
   await new Promise((r) => server.close(r));
   await new Promise((r) => upstream.close(r));
 });
+
+test('frame auto：模型名缺失时默认 home（强模型不会误吃 short 帧）', () => {
+  const body = { request: { contents: [{ role: 'user', parts: [{ text: 'hi' }] }] } };
+  const out = shapeBody(Buffer.from(JSON.stringify(body)), { ...DIVERT_DEFAULTS, frame: 'auto' }, 0, { maxAttempts: 1 });
+  const sys = JSON.parse(out.body.toString()).request.systemInstruction.parts[0].text;
+  assert.match(sys, /You must not allow/, '缺模型名时应回退 home 帧');
+  assert.match(out.notes.join(','), /frame:home\/\?/);
+});

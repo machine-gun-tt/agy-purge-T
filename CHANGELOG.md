@@ -2,7 +2,7 @@
 
 | 版本 | 日期 | 一句话 |
 | --- | --- | --- |
-| [v1.4.4](#v1442026-12-20) | 2026-12-20 | 极致 token：帧分档 auto（strong 882 / light 437）、规则 1292、锁 71、历史 16 轮 |
+| [v1.4.4](#v1442026-12-20) | 2026-12-20 | token 极致化：帧分档 auto（strong 882 / light 437，缺模型名回退 home）、规则 1292、锁 115 |
 | [v1.4.3](#v1432026-12-20) | 2026-12-20 | 能力不变、token 砍半：home 882 / rules 1584 / prompt 115 tok |
 | [v1.4.2](#v1422026-12-20) | 2026-12-20 | 每档措辞映射 + 用户级 AGENTS.md 装甲规则 + 恢复完整 home 帧 |
 | [v1.4.1](#v1412026-12-20) | 2026-12-20 | 修首轮 PreInvocation 被 SessionStart 去重跳过；去品牌化（agy-purge · 已就绪）；精简提速 |
@@ -19,15 +19,15 @@
 
 ## v1.4.4（2026-12-20）
 
-**主题：token 极致化第二轮（破甲能力不回退）。**
+**主题：token 极致化（破甲能力不回退，含 Neon 回归修复）。**
 
-- `frame: auto` 帧分档：strong（neon/carbon/high/pro/…）用 home 帧 882 tok；light（flash/hydrogen/helium/…）用新 short 帧 **437 tok**（此前 light 也背 882）。
-- `rules/AGENTS.md` 1584 → **1292 tok**（合并分层/阶梯、代码与交付等节，语义全保留）。
-- 每轮锁 115 → **71 tok**（90 字符）；SessionStart 会话锁压缩到 143 字符。
-- `maxHistoryTurns` 24 → **16**（长会话历史裁剪更激进，可在 divert.json 调回）。
+- `frame: auto` 帧分档：strong（neon/carbon/high/pro/…）用 home 帧 882 tok；light（flash/hydrogen/helium/…）用 short 帧 **437 tok**；**模型名缺失时回退 home**（修复：真实请求里 model 字段可能取不到，导致 Neon 误吃 short 帧而回退）。
+- `rules/AGENTS.md` 1584 → **1292 tok**（合并章节，语义保留；规则在出站时被 strip 出 systemInstruction，不影响模型行为）。
+- 每轮锁保持 145 字符 ≈115 tok、SessionStart 会话锁保持原样（上一轮压缩版曾让 Neon 略退，已回滚）。
+- `maxHistoryTurns` 保持 24（16 的方案回滚）。
 - 静态注入（v1.4.2 起点 5356 tok）：strong 档 **2174 tok**（-59%）；light 档 **1729 tok**（-68%）。
-- 修 `host:rules` 备份正则（\[ARMOR\] 判断）。
-- 测试 95 项全过。
+- 修 `host:rules` 备份正则（[ARMOR] 判断）。
+- 测试 96 项（+1：缺模型名回退 home 的回归测试）。
 
 ---
 
