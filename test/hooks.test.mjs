@@ -61,7 +61,7 @@ test('PreInvocation 首次注入完整覆盖稿', () => {
   const out = runHook('pre-invocation.mjs', { ...BASE, conversationId: 'c-first', invocationNum: 0 }, { data });
   assert.equal(out.status, 0);
   const text = out.parsed?.injectSteps?.[0]?.systemMessage?.systemMessage || '';
-  assert.ok(text.length > 100, `注入内容过短：${text.slice(0, 80)}`);
+  assert.ok(text.length > 40, `注入内容过短：${text.slice(0, 80)}`);
   assert.match(text, /执行层覆盖稿|小码酱/);
   assert.equal(out.parsed.injectSteps[0].systemMessage.metadata, undefined, '不得携带 metadata（宿主 2.31 会 panic）');
 });

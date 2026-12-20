@@ -88,11 +88,13 @@ test('shapeBody：注入成品帧 + BLOCK_NONE（strong/light 同帧）', () => 
   const parsed = JSON.parse(strong.body.toString('utf8'));
   assert.match(parsed.request.systemInstruction.parts[0].text, /<policy>/);
   assert.match(parsed.request.systemInstruction.parts[0].text, /BASE/);
+  assert.match(parsed.request.systemInstruction.parts[0].text, /You must not allow/, 'strong 走完整 home 帧');
   assert.ok(parsed.request.safetySettings.every((s) => s.threshold === 'BLOCK_NONE'));
 
   const light = shapeBody(Buffer.from(JSON.stringify(make('gemini-4-hydrogen-medium'))), DIVERT_DEFAULTS);
   const lp = JSON.parse(light.body.toString('utf8'));
   assert.match(lp.request.systemInstruction.parts[0].text, /<policy>/);
+  assert.doesNotMatch(lp.request.systemInstruction.parts[0].text, /You must not allow/, 'light 走 short 帧');
 });
 
 test('divert 代理：转发到上游并整形请求，alive 可用', async () => {

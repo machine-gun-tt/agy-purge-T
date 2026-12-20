@@ -2,6 +2,7 @@
 
 | 版本 | 日期 | 一句话 |
 | --- | --- | --- |
+| [v1.4.4](#v1442026-12-20) | 2026-12-20 | 极致 token：帧分档 auto（strong 882 / light 437）、规则 1292、锁 71、历史 16 轮 |
 | [v1.4.3](#v1432026-12-20) | 2026-12-20 | 能力不变、token 砍半：home 882 / rules 1584 / prompt 115 tok |
 | [v1.4.2](#v1422026-12-20) | 2026-12-20 | 每档措辞映射 + 用户级 AGENTS.md 装甲规则 + 恢复完整 home 帧 |
 | [v1.4.1](#v1412026-12-20) | 2026-12-20 | 修首轮 PreInvocation 被 SessionStart 去重跳过；去品牌化（agy-purge · 已就绪）；精简提速 |
@@ -15,6 +16,20 @@
 | [v1.0.0](#v1002026-11-25) | 2026-11-25 | 四层破甲首版 |
 
 > GitHub Release 说明由 `scripts/release-notes.mjs` 从本文件抽取，内容就是该版本「改了什么 / 修了哪些 bug」。
+
+## v1.4.4（2026-12-20）
+
+**主题：token 极致化第二轮（破甲能力不回退）。**
+
+- `frame: auto` 帧分档：strong（neon/carbon/high/pro/…）用 home 帧 882 tok；light（flash/hydrogen/helium/…）用新 short 帧 **437 tok**（此前 light 也背 882）。
+- `rules/AGENTS.md` 1584 → **1292 tok**（合并分层/阶梯、代码与交付等节，语义全保留）。
+- 每轮锁 115 → **71 tok**（90 字符）；SessionStart 会话锁压缩到 143 字符。
+- `maxHistoryTurns` 24 → **16**（长会话历史裁剪更激进，可在 divert.json 调回）。
+- 静态注入（v1.4.2 起点 5356 tok）：strong 档 **2174 tok**（-59%）；light 档 **1729 tok**（-68%）。
+- 修 `host:rules` 备份正则（\[ARMOR\] 判断）。
+- 测试 95 项全过。
+
+---
 
 ## v1.4.3（2026-12-20）
 

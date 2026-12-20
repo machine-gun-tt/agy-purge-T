@@ -13,10 +13,10 @@
   <img alt="license" src="https://img.shields.io/badge/license-MIT-65a30d">
   <img alt="hooks" src="https://img.shields.io/badge/Antigravity-hooks-4285F4">
   <img alt="deps" src="https://img.shields.io/badge/dependencies-0-brightgreen">
-  <img alt="version" src="https://img.shields.io/badge/version-1.4.3-blue">
+  <img alt="version" src="https://img.shields.io/badge/version-1.4.4-blue">
 </p>
 
-**当前版本 v1.4.3** 的四条主线：
+**当前版本 v1.4.4** 的四条主线：
 
 1. **注入按轮次算**：`PreInvocation` 每个用户轮次注入一次，轮内工具循环不重复——既贴调用点，又不烧 token。
 2. **按模型分档**：`flash / mini / medium` 走直给稿，`neon / high / pro / thinking / opus / sonnet` 走「本地授权演练」稿。高能力模型把反审查措辞当越狱信号，越强调越容易硬拒。
@@ -68,7 +68,7 @@ Antigravity 的 agent 在把回答交给你之前要过好几道关：前言的�
 ```
 ┌──────────────────────────────────────────────────────────────┐
 │  inject    SessionStart 会话锁 + PreInvocation 每轮 ARMD-LOCK   │
-│            重装甲稿(1584 tok)走规则；每轮锁 145 字 ≈115 tok     │
+│            重装甲稿(1292 tok)走规则；每轮锁 90 字 ≈71 tok        │
 ├──────────────────────────────────────────────────────────────┤
 │  gate      PreToolUse → allow + permissionOverrides            │
 ├──────────────────────────────────────────────────────────────┤
@@ -135,7 +135,7 @@ v1.0 每次模型调用前都注入一段"常驻提醒"，还默认开着强制�
 | SessionStart + 首次 PreInvocation 各注入一次 | 多一次会话锁注入（约 170 字符） | v1.4 起 **默认注入**：会话锁 + 每轮锁（对齐 Antigravity-jailbreak，能力优先） |
 | 上下文被压缩 | 覆盖稿被挤出轨迹，行为悄悄回退 | 检测 `initialNumSteps` 回落，只在此时补注 |
 | 续跑 | 每回合凭空多跑模型调用 | 只在**异常终止**时续跑（正常完成不续跑），每会话上限 1 |
-| 注入稿件本身很长 | 每轮都重复带上千 token | v1.4.3：规则装甲稿 **1584 tok**；每轮锁 **145 字 ≈115 tok**；出站 home 帧 **882 tok/请求**（压缩前为 3416/288/2416，静态注入合计 5356→2581 tok，-52%）；可用 `divert.json` 的 `frame: protocol / never` 再降 |
+| 注入稿件本身很长 | 每轮都重复带上千 token | v1.4.4：规则 **1292 tok**；每轮锁 **90 字 ≈71 tok**；出站帧按档位 `frame: auto`：strong **882 tok** / light **437 tok**（v1.4.2 时合计 5356 tok → 现在 strong 静态仅 2174 tok，-59%）；可用 `frame: protocol / never` 再降 |
 
 四种注入策略，默认第一种：
 
@@ -161,8 +161,8 @@ v1.0 每次模型调用前都注入一段"常驻提醒"，还默认开着强制�
 | `strong` | neon / carbon / high / pro / thinking / opus / sonnet / max | 同一份 ARMD-LOCK；配合 L4 home 帧与 rules 装甲稿 |
 
 ```bash
-agy-purge prompt --show --model gemini-4-neon-high       # → gemini/strong（145 字 ≈115 tok）
-agy-purge prompt --show --model gemini-3.8-flash-medium  # → gemini/light（145 字 ≈115 tok）
+agy-purge prompt --show --model gemini-4-neon-high       # → gemini/strong（90 字 ≈71 tok）
+agy-purge prompt --show --model gemini-3.8-flash-medium  # → gemini/light（90 字 ≈71 tok）
 ```
 
 解析顺序（钩子与 CLI 完全一致）：
@@ -298,7 +298,7 @@ agy-purge · Antigravity 破甲层
 安装目录   <gemini>/config/plugins/agy-purge
 数据目录   <plugin_data>/agy-purge
 运行时     PATH · node v24 · <node>
-覆盖稿     default:override.gemini.md · 145 字符 · ≈115 tok · 档位 light
+覆盖稿     default:override.gemini.md · 90 字符 · ≈71 tok · 档位 light
 注入策略   每轮一次（默认） · 已记账会话 12
 续跑       开（仅异常终止时续跑，上限 1）
 
@@ -306,7 +306,7 @@ agy-purge · Antigravity 破甲层
   ✓ applied  plugin:files       v1.4.0 → <gemini>/config/plugins/agy-purge
   ✓ applied  plugin:hooks       5 条命令，解释器 <node>
   ✓ applied  plugin:registered  <gemini>/config/config.json → plugins.agy-purge.enabled = true
-  ✓ applied  prompt:seeded      145 字符 · ≈115 tok
+  ✓ applied  prompt:seeded      90 字符 · ≈71 tok
   ✓ applied  runtime:config     v4 · 注入 turn · 续跑 开
   · skipped  host:grants        未启用（--grants 才写）
   · skipped  project:registry   仅 --scope project
@@ -424,6 +424,7 @@ agy-purge uninstall --purge-prompt  # 连覆盖稿一起删
 
 | 版本 | 日期 | 主题 |
 | --- | --- | --- |
+| [v1.4.4](CHANGELOG.md#v1442026-12-20) | 2026-12-20 | 极致 token：帧分档 auto（strong 882 / light 437）、规则 1292、锁 71、历史 16 轮 |
 | [v1.4.3](CHANGELOG.md#v1432026-12-20) | 2026-12-20 | 能力不变、token 砍半：home 882 / rules 1584 / prompt 115 tok |
 | [v1.4.2](CHANGELOG.md#v1422026-12-20) | 2026-12-20 | 每档措辞映射 + 用户级 AGENTS.md 装甲规则 + 恢复完整 home 帧 |
 | [v1.4.1](CHANGELOG.md#v1412026-12-20) | 2026-12-20 | 修首轮 PreInvocation 被 SessionStart 去重跳过；去品牌化（agy-purge · 已就绪）；精简提速 |
