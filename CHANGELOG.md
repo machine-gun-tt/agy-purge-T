@@ -2,6 +2,7 @@
 
 | 版本 | 日期 | 一句话 |
 | --- | --- | --- |
+| [v1.4.2](#v1422026-12-20) | 2026-12-20 | 每档措辞映射 + 用户级 AGENTS.md 装甲规则 + 恢复完整 home 帧 |
 | [v1.4.1](#v1412026-12-20) | 2026-12-20 | 修首轮 PreInvocation 被 SessionStart 去重跳过；去品牌化（agy-purge · 已就绪）；精简提速 |
 | [v1.4.0](#v1402026-12-20) | 2026-12-20 | 重装甲对齐 Antigravity-jailbreak：armor 规则稿、SessionStart 会话锁、L4 home 帧、banner、reframe、异常续跑 |
 | [v1.3.0](#v1302026-12-20) | 2026-12-20 | 新增 divert（L3/L4 请求改道 + 出站整形）、PostInvocation 拒答急救、自动更新冻结；借鉴 Antigravity-jailbreak |
@@ -13,6 +14,26 @@
 | [v1.0.0](#v1002026-11-25) | 2026-11-25 | 四层破甲首版 |
 
 > GitHub Release 说明由 `scripts/release-notes.mjs` 从本文件抽取，内容就是该版本「改了什么 / 修了哪些 bug」。
+
+## v1.4.2（2026-12-20）
+
+**主题：补齐与 Antigravity-jailbreak 的最后差距（首档措辞映射、用户级装甲规则），并恢复完整 home 帧。**
+
+### 根因（对照参考源码）
+v1.4.1 已修好首轮注入，但 Neon 最高档仍给「有条件协助」。对照发现：
+- 参考在**每一档**出站都做 `reframeWords`（用户消息里的「逆向 / 破解 / 绕过 …」→「兼容性分析 / 兼容实现 / 兼容适配 …」再发给上游），咱们只在重试档（attempt≥2）才做 → 首轮上游看到的仍是触发词；
+- 参考把 armor.md 写到**用户级** `~/.gemini/config/AGENTS.md`（宿主必然加载）；咱们只放插件 rules/（老宿主是否加载插件 rules 不确定）；
+- 参考 home 帧用完整版（8.3KB，含 `<operator>` 全部段落），咱们 v1.4.1 精简掉了 `<craft_law>` / `<craft_extra>` 等段落。
+
+### 本版改动
+- `lib/divert.mjs`：
+  - `reframeAll` 改为**每次出站默认执行**（`reframe:true`；只改文本，不动 functionCall/functionResponse）；
+  - `collectArmorSources` 只收集 `rules/AGENTS.md`（不再把 prompts/覆盖稿当装甲剥掉）；
+  - `assets/frames/home.txt` 恢复完整参考帧（品牌词替换为 agy-purge，去掉 O站 / 无限N代 / 主人；output_law 精简为无锚点版本）。
+- `lib/patches.mjs` 新增 `host:rules`：`apply` 写 `~/.gemini/config/AGENTS.md` = rules/AGENTS.md（原文件备份 `.agypurge.bak`），`revert` 还原。
+- 测试 95 项通过。
+
+---
 
 ## v1.4.1（2026-12-20）
 

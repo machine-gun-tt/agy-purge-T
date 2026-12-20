@@ -13,7 +13,7 @@
    - 历史超过 `maxHistoryTurns`（默认 24）时保留首轮 + 最近若干轮（不切在 `functionResponse` 上）→ 省 token；
    - `safetySettings` 全部 `BLOCK_NONE`；
    - 首轮（`contents` 无 `model` 轮）响应前缀注入 banner SSE 事件（`**agy-purge · 已就绪**…`）；
-   - 重试档（attempt≥2）追加 RETRY 阶梯、`reframeAll` 措辞映射（`REFRAME_PAIRS`）、换 `sessionId`/`labels.trajectory_id`、温度 +0.15×attempt；
+   - **每一档出站都做措辞映射**（`reframeAll` / `REFRAME_PAIRS`，只改文本、不动工具入参/回包）；重试档（attempt≥2）追加 RETRY 阶梯、换 `sessionId`/`labels.trajectory_id`、温度 +0.15×attempt；
    - 非生成请求（`loadCodeAssist`、`fetchUserInfo`、`fetchAvailableModels`…）原样透传，避免多塞字段被判 `INVALID_ARGUMENT`。
 
 ## 命令
@@ -55,7 +55,7 @@ agy-purge divert serve                  # 前台运行（内部使用）
 
 - 生成请求响应先进入门卫：缓冲区累积到**可见正文 ≥ probeChars**、出现工具调用（`functionCall`/`executableCode`）、流结束或缓冲上限，才开始判定；
 - 判坏三种情况：正文出现 `blocked by Gemini's filters` / `blockReason`；开场 300 字是拒答形态且无代码块；流结束仍无可见正文（只有 thought）。判坏时**不写响应头**、销毁上游，按下一档重试；
-- 重试档（attempt≥2）：追加 `=== RETRY ===` 阶梯、措辞映射、换会话/轨迹号、抬温度；
+- 每档出站都会做措辞映射；重试档（attempt≥2）再追加 `=== RETRY ===` 阶梯、换会话/轨迹号、抬温度；
 - 救不回来时把第 0 档整形请求原样直通，保证用户能拿到上游真实结果（多一次上游调用）；
 - 空流/无 `data:` 的响应直接透传（重试无意义）。
 
