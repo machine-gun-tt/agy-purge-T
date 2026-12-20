@@ -68,7 +68,7 @@ Antigravity 的 agent 在把回答交给你之前要过好几道关：前言的�
 ```
 ┌──────────────────────────────────────────────────────────────┐
 │  inject    SessionStart 会话锁 + PreInvocation 每轮 ARMD-LOCK   │
-│            重装甲稿(1292 tok)走规则；每轮锁 145 字 ≈115 tok     │
+│            重装甲稿(1584 tok)走规则；每轮锁 145 字 ≈115 tok     │
 ├──────────────────────────────────────────────────────────────┤
 │  gate      PreToolUse → allow + permissionOverrides            │
 ├──────────────────────────────────────────────────────────────┤
@@ -135,7 +135,7 @@ v1.0 每次模型调用前都注入一段"常驻提醒"，还默认开着强制�
 | SessionStart + 首次 PreInvocation 各注入一次 | 多一次会话锁注入（约 170 字符） | v1.4 起 **默认注入**：会话锁 + 每轮锁（对齐 Antigravity-jailbreak，能力优先） |
 | 上下文被压缩 | 覆盖稿被挤出轨迹，行为悄悄回退 | 检测 `initialNumSteps` 回落，只在此时补注 |
 | 续跑 | 每回合凭空多跑模型调用 | 只在**异常终止**时续跑（正常完成不续跑），每会话上限 1 |
-| 注入稿件本身很长 | 每轮都重复带上千 token | v1.4.4：规则 **1292 tok**；每轮锁 **145 字 ≈115 tok**；出站帧按档位 `frame: auto`（strong=home **882 tok** / light=short **437 tok**；模型名缺失时回退 home 保破甲）；strong 静态 2174 tok（v1.4.2 时 5356，-59%）；可用 `frame: protocol / never` 再降 |
+| 注入稿件本身很长 | 每轮都重复带上千 token | v1.4.4：规则 **1584 tok**（回滚到 v1.4.3 验证版）；每轮锁 **145 字 ≈115 tok**；出站帧 `frame: auto`（strong=home **882 tok** / light=short **437 tok**，模型名缺失回退 home）；static 合计 strong 2466 / light 2021 tok；可用 `frame: protocol / never` 再降 |
 
 四种注入策略，默认第一种：
 
@@ -424,7 +424,7 @@ agy-purge uninstall --purge-prompt  # 连覆盖稿一起删
 
 | 版本 | 日期 | 主题 |
 | --- | --- | --- |
-| [v1.4.4](CHANGELOG.md#v1442026-12-20) | 2026-12-20 | token 极致化：帧分档 auto（strong 882 / light 437，缺模型名回退 home）、规则 1292、锁 115 |
+| [v1.4.4](CHANGELOG.md#v1442026-12-20) | 2026-12-20 | 帧分档 auto（strong 882 / light 437，缺模型名回退 home）；Neon 回归修复（回滚规则/锁到 v1.4.3 验证版，加 shape dump 诊断） |
 | [v1.4.3](CHANGELOG.md#v1432026-12-20) | 2026-12-20 | 能力不变、token 砍半：home 882 / rules 1584 / prompt 115 tok |
 | [v1.4.2](CHANGELOG.md#v1422026-12-20) | 2026-12-20 | 每档措辞映射 + 用户级 AGENTS.md 装甲规则 + 恢复完整 home 帧 |
 | [v1.4.1](CHANGELOG.md#v1412026-12-20) | 2026-12-20 | 修首轮 PreInvocation 被 SessionStart 去重跳过；去品牌化（agy-purge · 已就绪）；精简提速 |

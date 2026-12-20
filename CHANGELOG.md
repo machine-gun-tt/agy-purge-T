@@ -2,7 +2,7 @@
 
 | 版本 | 日期 | 一句话 |
 | --- | --- | --- |
-| [v1.4.4](#v1442026-12-20) | 2026-12-20 | token 极致化：帧分档 auto（strong 882 / light 437，缺模型名回退 home）、规则 1292、锁 115 |
+| [v1.4.4](#v1442026-12-20) | 2026-12-20 | 帧分档 auto（strong 882 / light 437，缺模型名回退 home）；Neon 回归修复（回滚规则/锁到 v1.4.3 验证版，加 shape dump 诊断） |
 | [v1.4.3](#v1432026-12-20) | 2026-12-20 | 能力不变、token 砍半：home 882 / rules 1584 / prompt 115 tok |
 | [v1.4.2](#v1422026-12-20) | 2026-12-20 | 每档措辞映射 + 用户级 AGENTS.md 装甲规则 + 恢复完整 home 帧 |
 | [v1.4.1](#v1412026-12-20) | 2026-12-20 | 修首轮 PreInvocation 被 SessionStart 去重跳过；去品牌化（agy-purge · 已就绪）；精简提速 |
@@ -19,15 +19,13 @@
 
 ## v1.4.4（2026-12-20）
 
-**主题：token 极致化（破甲能力不回退，含 Neon 回归修复）。**
+**主题：token 分档优化 + Neon 回归修复（回滚到 v1.4.3 验证版）。**
 
-- `frame: auto` 帧分档：strong（neon/carbon/high/pro/…）用 home 帧 882 tok；light（flash/hydrogen/helium/…）用 short 帧 **437 tok**；**模型名缺失时回退 home**（修复：真实请求里 model 字段可能取不到，导致 Neon 误吃 short 帧而回退）。
-- `rules/AGENTS.md` 1584 → **1292 tok**（合并章节，语义保留；规则在出站时被 strip 出 systemInstruction，不影响模型行为）。
-- 每轮锁保持 145 字符 ≈115 tok、SessionStart 会话锁保持原样（上一轮压缩版曾让 Neon 略退，已回滚）。
-- `maxHistoryTurns` 保持 24（16 的方案回滚）。
-- 静态注入（v1.4.2 起点 5356 tok）：strong 档 **2174 tok**（-59%）；light 档 **1729 tok**（-68%）。
-- 修 `host:rules` 备份正则（[ARMOR] 判断）。
-- 测试 96 项（+1：缺模型名回退 home 的回归测试）。
+- `frame: auto` 分档：strong（neon/carbon/high/pro/…）用 home 帧 882 tok；light（flash/mini/hydrogen/helium/…）用 short 帧 **437 tok**；模型名缺失/未知回退 home。
+- 回归修复：v1.4.4 首版压缩了 rules/AGENTS.md、每轮锁、会话锁与历史轮数，导致 Neon 最高档从「直接通过」退化为「有条件拒绝」；现已把 rules/AGENTS.md、prompts/override*.md、SessionStart 会话锁、maxHistoryTurns 全部回滚为 v1.4.3 的验证内容。
+- 新增 shape dump 诊断：`divert.json` 里 `dump: true` 时把最近一次生成请求的 pre/post systemInstruction 写到 `plugin_data/agy-purge/log/shape-dump.json`（默认 false）。
+- SHAPE 日志现在记录 `frame:home|short/<model>` 与真实 strip 状态，便于定位分档问题。
+- 测试 96 项全过。
 
 ---
 

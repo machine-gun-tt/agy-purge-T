@@ -510,7 +510,7 @@ async function cmdDivert(args) {
         /* ignore */
       }
     };
-    const server = createDivertServer({ ...cfg, port }, { log, sources: collectArmorSources(ctx.dataDir) });
+    const server = createDivertServer({ ...cfg, port }, { log, sources: collectArmorSources(ctx.dataDir), logDir });
     await new Promise((resolve) => server.listen(port, '127.0.0.1', resolve));
     log(`LISTENING ${port}`);
     try {
