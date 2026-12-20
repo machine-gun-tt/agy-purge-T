@@ -24,7 +24,9 @@
   - 历史超过 `maxHistoryTurns`（默认 24）时保留首轮 + 最近轮（不切在 `functionResponse` 上）→ **省 token**；
   - strong 档（neon/carbon）在 `systemInstruction` 追加极短 `<interaction-config>` 协议帧（`frame: auto/always/never`）；light 档不加帧，省 token；
   - `safetySettings` 全部 `BLOCK_NONE`；
-  - 非生成请求（`loadCodeAssist` / `fetchUserInfo` / `fetchAvailableModels`…）原样透传。
+  - 非生成请求（`loadCodeAssist` / `fetchUserInfo` / `fetchAvailableModels`…）原样透传；
+  - **首包门卫**（`probeGate`）：流式响应先缓冲到可见正文 ≥ `probeChars`（160）、出现工具调用、流结束或 `probeBufferBytes` 上限再判定；拒答形态 / `blocked by Gemini's filters` / 无可见正文 → 销毁上游并**换档重试**（`probeRetry`，默认 1 次；重试档追加 `[DELIVERY]` 指令并换 `sessionId`/`labels.trajectory_id`）；最后一档原样直通；
+  - **模型路由**：`modelMap`（精确/前缀映射）与 `escalateModel`（重试档切换），同时改请求体 `model` 与 URL 的 `/models/<name>`。
 - `divert apply|revert|start|stop|status|autostart`：改 `app.asar` 端点常量（备份 `app.asar.agypurge-asar.bak`），要求 Antigravity 已退出；落盘前四条自检；改完更新 host fingerprint；启动代理 + Windows Startup VBS 自启；`revert` 还原 asar、停代理、移除自启。
 - `doctor` 新增「请求改道（divert）」检查。
 
@@ -40,12 +42,13 @@
 
 ### 借鉴与对照
 
-- 参考 <https://github.com/Minglink/Antigravity-jailbreak>（v3.5.0）的 L3/L4、heal、freeze 思路，独立实现（未复制其源码）。
+- 参考 <https://github.com/Minglink/Antigravity-jailbreak>（v3.5.0）的 L3/L4、heal、freeze、首包门卫/重试、模型路由等思路，独立实现（未复制其源码）；README「借鉴与来源」与 [docs/compare-antigravity-jailbreak.md](docs/compare-antigravity-jailbreak.md) 已注明出处。
+- Sonar 补丁思路参考 <https://github.com/pigzzz104/agy-sonar-kill>。
 - 能力对照表：[docs/compare-antigravity-jailbreak.md](docs/compare-antigravity-jailbreak.md)；divert 说明：[docs/divert.md](docs/divert.md)。
 
 ### 测试
 
-91 项（+5）：asar 改写/重打包/自检、divert 代理端到端整形、`trimHistory`、拒答急救每回合一次。
+94 项（+8）：asar 改写/重打包/自检、divert 代理端到端整形、`trimHistory`、`responseText`（SSE/JSON/thought）、`remapTarget`（modelMap/escalateModel）、首包门卫换档重试、拒答急救每回合一次。
 
 ---
 

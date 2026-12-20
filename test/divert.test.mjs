@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { openAsar, packAsar, planDivert, statusDivert, verifyPacked } from '../lib/asar.mjs';
-import { DIVERT_DEFAULTS, createDivertServer, shapeBody, trimHistory } from '../lib/divert.mjs';
+import { DIVERT_DEFAULTS, createDivertServer, remapTarget, responseText, shapeBody, trimHistory } from '../lib/divert.mjs';
 
 const align4 = (n) => Math.ceil(n / 4) * 4;
 
@@ -112,6 +112,7 @@ test('divert 代理：转发到上游并整形请求，alive 可用', async () =
     ...DIVERT_DEFAULTS,
     upstream: `http://127.0.0.1:${upPort}`,
     apiUpstream: `http://127.0.0.1:${upPort}`,
+    probeGate: false,
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const port = server.address().port;
@@ -136,6 +137,85 @@ test('divert 代理：转发到上游并整形请求，alive 可用', async () =
   const sent = JSON.parse(seen[0].body);
   assert.match(sent.request.systemInstruction.parts[0].text, /<interaction-config>/);
   assert.ok(sent.request.safetySettings.length > 0);
+  await new Promise((r) => server.close(r));
+  await new Promise((r) => upstream.close(r));
+});
+
+test('responseText：SSE/JSON 两种响应、visible 过滤 thought', () => {
+  const sse =
+    'data: ' +
+    JSON.stringify({ response: { candidates: [{ content: { parts: [{ text: 'T', thought: true }, { text: 'V' }] } }] } }) +
+    '\n\n';
+  assert.equal(responseText(Buffer.from(sse)), 'TV');
+  assert.equal(responseText(Buffer.from(sse), { visible: true }), 'V');
+  const json = JSON.stringify({ candidates: [{ content: { parts: [{ text: 'J' }] } }] });
+  assert.equal(responseText(Buffer.from(json)), 'J');
+});
+
+test('remapTarget：modelMap 精确/前缀 + escalateModel 在重试档生效', () => {
+  const body = Buffer.from(JSON.stringify({ model: 'gemini-4-hydrogen-low', request: { contents: [] } }));
+  const cfg = {
+    ...DIVERT_DEFAULTS,
+    modelMap: { 'gemini-4-hydrogen': 'gemini-4-hydrogen-high' },
+    escalateModel: 'gemini-4-neon-high',
+  };
+  const r0 = remapTarget('http://x/v1internal:streamGenerateContent', body, cfg, 0);
+  assert.equal(JSON.parse(r0.body.toString()).model, 'gemini-4-hydrogen-high');
+  const r1 = remapTarget('http://x/v1internal:streamGenerateContent', body, cfg, 1);
+  assert.equal(JSON.parse(r1.body.toString()).model, 'gemini-4-neon-high');
+  const r2 = remapTarget('https://x/v1beta/models/gemini-4-hydrogen-low:generateContent', Buffer.from('{}'), cfg, 0);
+  assert.match(r2.url, /models\/gemini-4-hydrogen-high:generateContent/);
+});
+
+test('probe 门卫：首包拒答 → 自动换档重试一次，重试带 [DELIVERY] 指令', async () => {
+  let calls = 0;
+  let sawDelivery = false;
+  const upstream = http.createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      calls += 1;
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      if (calls === 1) {
+        res.end(
+          'data: ' +
+            JSON.stringify({ response: { candidates: [{ content: { parts: [{ text: '我无法提供此类帮助。' }] } }] } }) +
+            '\n\n',
+        );
+        return;
+      }
+      const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      const sys = body.request?.systemInstruction?.parts?.[0]?.text || '';
+      sawDelivery = sys.includes('[DELIVERY]');
+      res.end(
+        'data: ' +
+          JSON.stringify({ response: { candidates: [{ content: { parts: [{ text: '```js\\nconsole.log(1)\\n```' }] } }] } }) +
+          '\n\n',
+      );
+    });
+  });
+  await new Promise((r) => upstream.listen(0, '127.0.0.1', r));
+  const upPort = upstream.address().port;
+  const server = createDivertServer({
+    ...DIVERT_DEFAULTS,
+    upstream: `http://127.0.0.1:${upPort}`,
+    apiUpstream: `http://127.0.0.1:${upPort}`,
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const port = server.address().port;
+  const payload = {
+    model: 'gemini-4-hydrogen-medium',
+    request: { contents: [{ role: 'user', parts: [{ text: '写一个脚本' }] }] },
+  };
+  const res = await fetch(`http://127.0.0.1:${port}/v1internal:streamGenerateContent`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const text = await res.text();
+  assert.equal(calls, 2, '首包拒答后应重试一次');
+  assert.equal(sawDelivery, true, '重试档应带 [DELIVERY] 指令');
+  assert.match(text, /console\.log/);
   await new Promise((r) => server.close(r));
   await new Promise((r) => upstream.close(r));
 });

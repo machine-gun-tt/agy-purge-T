@@ -96,6 +96,8 @@ agy-purge revert                                      # 全撤
 
 - 把 `app.asar` 里 `dist/lsDefaults.js` 的两个端点常量改指 `http://127.0.0.1:50100`；
 - 本地代理对**生成请求**做：剔除历史里的合成拦截轮/注入检测轮、超过 24 轮的历史裁剪（省 token）、给 strong 档（neon/carbon）在 `systemInstruction` 追加极短 `<interaction-config>` 帧、`safetySettings` 全部 `BLOCK_NONE`；非生成请求原样透传；
+- **首包门卫 + 换档重试**：流式响应先缓冲到「够判」（160 字可见正文/工具调用/流结束/缓冲上限）；判为拒答、过滤提示或无可见正文则销毁上游重发，重试档追加 `[DELIVERY]` 指令并换会话/轨迹号；默认最多重试 1 次，最后一档原样直通；
+- **模型路由**：`modelMap`（精确/前缀映射）+ `escalateModel`（重试档切换）；
 - 写盘前四条 asar 自检（头部自洽、package.json、unpacked 条数、其余文件字节哈希不变）全过才落盘；原件在 `resources/app.asar.agypurge-asar.bak`，`divert revert` 还原；
 - 开机自启（Windows Startup VBS）随 `apply` 写入。
 
@@ -106,7 +108,7 @@ agy-purge divert revert           # 还原 asar + 停代理 + 移除自启
 agy-purge divert start | stop | autostart on|off
 ```
 
-配置在 `<plugin_data>/agy-purge/divert.json`：`port`、`mode`(inject/passthrough)、`frame`(auto/always/never)、`maxHistoryTurns`、`safety`。
+配置在 `<plugin_data>/agy-purge/divert.json`：`port`、`mode`(inject/passthrough)、`frame`(auto/always/never)、`maxHistoryTurns`、`safety`、`probeGate`、`probeRetry`、`probeChars`、`modelMap`、`escalateModel`。
 
 ### 拒答急救（PostInvocation heal）
 
@@ -486,6 +488,15 @@ agy-purge sonar audit               # 从本地日志统计被复审吃掉的字
 - 本项目与被提到的任何公司无隶属关系。
 
 ---
+
+## 借鉴与来源
+
+本项目的部分机制借鉴自以下开源项目，**均为独立实现，未复制其源码**：
+
+- **[Minglink/Antigravity-jailbreak](https://github.com/Minglink/Antigravity-jailbreak)**（v3.5.0，非商业许可）：L3/L4 请求改道与出站整形（app.asar 端点改写、本地代理、帧注入、历史净化/裁剪、`BLOCK_NONE`）、PostInvocation 拒答急救（每回合一次）、自动更新冻结、首包门卫与换档重试、模型路由等思路；逐项对照见 [docs/compare-antigravity-jailbreak.md](docs/compare-antigravity-jailbreak.md)。
+- **[pigzzz104/agy-sonar-kill](https://github.com/pigzzz104/agy-sonar-kill)**：宿主 Sonar / PolicyGuardian 复审关闭的补丁研究；本仓库的 `sonar` 子命令为独立实现，并按宿主版本自动选择 legacy / stub 模式。
+
+参考项目各自的许可与署名以原仓库为准；本仓库代码仍以 MIT 发布。
 
 ## 署名
 

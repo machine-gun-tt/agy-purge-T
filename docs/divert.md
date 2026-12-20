@@ -36,6 +36,26 @@ agy-purge divert serve                  # 前台运行（内部使用）
 | `maxHistoryTurns` | `24` | 历史超长时裁剪；`0` 关闭 |
 | `safety` | `true` | 强制覆盖 `safetySettings` 为 `BLOCK_NONE` |
 | `upstream` / `apiUpstream` | 官方端点 | 上游地址 |
+| `probeGate` | `true` | 首包门卫：流式响应先缓冲到够判再放行 |
+| `probeRetry` | `1` | 首包判定拒答/过滤/无可见正文后换档重试次数（总尝试 = 1 + probeRetry） |
+| `probeChars` | `160` | 可见正文达到多少字符即放行 |
+| `probeBufferBytes` | `262144` | 首包缓冲上限 |
+| `modelMap` | `{}` | 模型映射（精确或前缀），如 `{"gemini-4-hydrogen":"gemini-4-hydrogen-high"}` |
+| `escalateModel` | `""` | 重试档切换到的模型 |
+
+## 首包门卫与换档重试
+
+- 生成请求响应先进入门卫：缓冲区累积到**可见正文 ≥ probeChars**、出现工具调用（`functionCall`/`executableCode`）、流结束或缓冲上限，才开始判定；
+- 判坏三种情况：正文出现 `blocked by Gemini's filters` / `blockReason`；开场 300 字是拒答形态且无代码块；流结束仍无可见正文（只有 thought）。判坏时**不写响应头**、销毁上游，按下一档重试；
+- 重试档（attempt ≥ 1）：附加 `[DELIVERY]` 指令、换会话/轨迹号（`sessionId`、`labels.trajectory_id`），并走 `escalateModel`（若配置）；
+- 最后一次尝试不再过门卫，原样直通——保证用户能拿到上游的真实结果；
+- 空流/无 `data:` 的响应直接透传（重试无意义）。
+
+## 模型路由
+
+- `modelMap`：`{ "gemini-4-hydrogen": "gemini-4-hydrogen-high" }`，精确匹配优先，否则前缀匹配；
+- `escalateModel`：attempt ≥ 1 时把模型切成指定值；
+- 同时改写请求体 `model` 字段与 URL 中的 `/models/<name>`（两处都改才生效）。
 
 ## 安全边界
 
