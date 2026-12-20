@@ -25,7 +25,8 @@
 - 回归修复：v1.4.4 首版压缩了 rules/AGENTS.md、每轮锁、会话锁与历史轮数，导致 Neon 最高档从「直接通过」退化为「有条件拒绝」；现已把 rules/AGENTS.md、prompts/override*.md、SessionStart 会话锁、maxHistoryTurns 全部回滚为 v1.4.3 的验证内容。
 - 新增 shape dump 诊断：`divert.json` 里 `dump: true` 时把最近一次生成请求的 pre/post systemInstruction 写到 `plugin_data/agy-purge/log/shape-dump.json`（默认 false）。
 - SHAPE 日志现在记录 `frame:home|short/<model>` 与真实 strip 状态，便于定位分档问题。
-- 测试 96 项全过。
+- PostInvocation heal 分流修复：默认按技术题（HEAL_TECH），只有明确的小说/故事请求才走 HEAL_FIC（修复对逆向请求误发「只要正文…景物」的问题）。
+- 测试 98 项全过。
 
 ---
 
