@@ -72,6 +72,14 @@
 - `install.ps1` 安装后自检只查用户级路径，`-Scope project` 时跳过。
 - `io.mjs` 注释里的非法控制字符。
 
+### Antigravity 2.42 适配（2026-12-20）
+
+- **hooks 协议未变**：2.42 的 `PreInvocation` / `PreToolUse` / `PostToolUse` / `Stop` 字段（`invocationNum`、`initialNumSteps`、`lastUserInput`、`executionNum`、`terminationReason`）与 2.35 一致；`doctor` 自检与真实注入证据通过。
+- **Sonar ≥2.40 stub 模式修正**：`findEntryX64` 之前把分支的文件偏移当 RVA 用，2.40/2.42 上会报「未找到 Go 栈检查头」；现先把分支偏移转成 RVA 再回溯。2.42.0 实测入口 `@0x31c4640`，写入 7 字节桩 + NOP，`status` 判为 `PATCHED`，`revert` 可用备份还原。
+- **Helium**：2.42 模型名 `gemini-helium-medium` 已验证走 light 档（Hydrogen 同档）。
+- **README**：测试环境更新为 2.42.0（`language_server.exe` 2026-12-18 构建）；兼容说明补充 2.40+ stub 细节。
+- 测试 86 项（+1：合成 PE 的 stub 打桩/还原）。
+
 ### Helium 模型适配（Hydrogen 同档）
 
 - 新增 **Helium** 分档：模型名含 `helium` 一律走 light 稿（`override.gemini.md`），即使名字带 `-high` / `-medium` 后缀也不会落进 strong 稿；family 归 `gemini`。
@@ -96,7 +104,7 @@
 
 ### 测试
 
-85 项（+7）：doctor 配置感知（once / 注入关 / 审批关 / 不污染真实 state）、`--force` 布尔开关不吞位置参数、handoff 自定义名称模板、注入稿体积上限与 token 估算、Helium 分档（含 `-high` 后缀）。
+86 项（+8）：doctor 配置感知（once / 注入关 / 审批关 / 不污染真实 state）、`--force` 布尔开关不吞位置参数、handoff 自定义名称模板、注入稿体积上限与 token 估算、Helium 分档（含 `-high` 后缀）、stub 模式入口打桩/还原。
 
 ### 修复（本轮）
 

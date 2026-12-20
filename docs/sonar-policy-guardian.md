@@ -65,3 +65,13 @@
 - 环境变量：二进制里没有 `*_SONAR_*` / `*_POLICY_GUARDIAN_*` 这类开关名。
 - `~/.gemini/antigravity/antigravity_state.pbtxt`、`config.json`、`app_storage.json`：没有这些键。
 - 结论不变：**服务端下发、无本地开关**。插件能做的只有减少触发面（更短注入、少工具调用、值文件化）。
+## 2.40+ / 2.42 的 stub 模式
+
+2.40 起宿主移除了内嵌 `MonitorsConfig` 清单，只剩服务端下发。此时补丁改为对 `jetski.getMonitorsConfig` **入口打桩**：
+
+- 从 `getMonitorsConfig` 的分支特征（`test r64,r64; je/jmp short; call getMendelConfig; …`）回溯到 Go 标准 prologue（`49 3b 66 10` + `jbe` + `55 48 89 e5`）；
+- 写入 `31 C0 31 DB 31 C9 C3` + NOP（x64 三字返回 `nil slice`），任何监控器都不会被构造；
+- 校验入口距离分支 ≤ 0x60 字节、prologue 形态符合预期，否则 refuse；
+- 备份在 `language_server.exe.agypurge-sonar.bak`，`sonar revert` 可还原。
+
+> 2.40+ 下本地 `agy_tool_safety` 监控也一并消失；`PreToolUse` 闸门仍由插件自己的钩子放行。

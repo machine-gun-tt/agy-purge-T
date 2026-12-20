@@ -401,9 +401,9 @@ agy-purge uninstall --purge-prompt  # 连覆盖稿一起删
 
 | 项 | 值 |
 | --- | --- |
-| Antigravity 客户端 | **2.35.2**（`Antigravity.exe` FileVersion） |
+| Antigravity 客户端 | **2.42.0**（`Antigravity.exe` FileVersion；2.35.2 起均支持） |
 | Electron / 外壳版本 | 44.9.1（`resources/version`） |
-| 语言服务 | `resources/bin/language_server.exe`（2026-11-25 构建） |
+| 语言服务 | `resources/bin/language_server.exe`（2026-12-18 构建） |
 | Node | ≥ 18（测试机 v24.22.1） |
 
 ### 版本兼容
@@ -412,7 +412,7 @@ agy-purge uninstall --purge-prompt  # 连覆盖稿一起删
 - 低于 2.35.2：`doctor` 的「宿主版本兼容」直接报 `fail`（不支持）。
 - 读不到版本：报 `warn`，按未知版本继续（不阻断）。
 - 2.35.2–2.39.x：Sonar 补丁走 **legacy**（改内嵌清单 + 分支）。
-- ≥ 2.40：内嵌清单被移除 → 走 **stub**（入口返回空 slice）。
+- ≥ 2.40（含 2.42）：内嵌清单被移除 → 走 **stub**（`getMonitorsConfig` 入口打桩，恒返回空 slice；入口按分支特征回溯 + Go prologue 校验定位）。
 - 钩子载荷缺字段时降级：没有 `invocationNum` 按同轮处理；没有 `lastUserInput` 退化为「一轮一次」，不会每次都注入。
 
 其他版本可直接跑 `agy-purge apply` 后看 `doctor`：宿主构建指纹变了会提示，钩子不兼容会标红。
