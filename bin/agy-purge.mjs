@@ -12,17 +12,21 @@
  *   agy-purge serve [--port 7878]
  *   agy-purge test-hook <SessionStart|PreInvocation|PreToolUse|PostToolUse|Stop>
  */
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { buildContext, applyAll, revertAll, install, uninstall, repair, summarize } from '../lib/install.mjs';
 import { collectStatus, renderStatus, renderApplyResults, ANSI } from '../lib/report.mjs';
 import { runDoctor, renderDoctor } from '../lib/doctor.mjs';
 import { resolvePromptFile, promptFile, promptStats, savePrompt, resetPrompt, listPromptFiles, VARIANT_LABEL } from '../lib/prompt.mjs';
-import { HOOK_SCRIPTS, readRuntimeConfig, renderHooks } from '../lib/patches.mjs';
+import { HOOK_SCRIPTS, readRuntimeConfig, renderHooks, writeState } from '../lib/patches.mjs';
 import { startServer } from '../lib/server.mjs';
 import { applySonar, auditSonar, planSonar, revertSonar, sonarTargets, statusSonar } from '../lib/sonar.mjs';
+import { openAsar, packAsar, planDivert, statusDivert, verifyPacked } from '../lib/asar.mjs';
+import { createDivertServer, divertConfig, saveDivertConfig } from '../lib/divert.mjs';
+import { findInstall, hostFingerprint, userDataDir } from '../lib/paths.mjs';
 
 const HELP = `agy-purge —— Antigravity 破甲层
 
@@ -38,6 +42,8 @@ const HELP = `agy-purge —— Antigravity 破甲层
   agy-purge serve [--port 7878]          起本地面板
   agy-purge handoff [NAME] [--dir DIR] [--force] | handoff --check FILE
   agy-purge sonar [status|apply [--dry-run]|revert|audit] [--target PATH]
+  agy-purge divert [status|apply|revert|start|stop|autostart on|off] [--port N]
+  agy-purge freeze | unfreeze          冻结 / 解冻宿主自动更新
   agy-purge test-hook <Event> [--payload FILE]
   agy-purge version | help
 
@@ -292,6 +298,7 @@ function cmdHooksPreview(args) {
       renderHooks(ctx.installDir, ctx.runtime, ctx.layers, {
         sessionStart: rcfg.prompt?.sessionStart === true,
         toolEvents: rcfg.log?.toolEvents === true,
+        heal: rcfg.heal?.enabled !== false,
       }),
       null,
       2,
@@ -400,6 +407,286 @@ function cmdHandoff(args) {
   process.stdout.write(`已生成：${target}\n切到 Hydrogen / Flash，发送「读 ${file} 并执行」。\n`);
   return 0;
 }
+/* ------------------------------------------------------------------ divert */
+
+async function divertAlive(port, timeoutMs = 1500) {
+  try {
+    const res = await fetch(`http://127.0.0.1:${port}/__agy_alive`, { signal: AbortSignal.timeout(timeoutMs) });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+function antigravityRunning() {
+  if (process.platform !== 'win32') return false;
+  const r = spawnSync('tasklist', ['/NI'], { encoding: 'utf8', windowsHide: true, timeout: 5000 });
+  return /Antigravity\.exe/i.test(String(r.stdout || ''));
+}
+
+function divertStartupFile() {
+  const appdata = process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
+  return path.join(appdata, 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup', 'agy-purge-divert.vbs');
+}
+
+function writeDivertAutostart() {
+  if (process.platform !== 'win32') return false;
+  const cli = fileURLToPath(import.meta.url);
+  const cmd = `"${process.execPath}" "${cli}" divert serve`;
+  const vbs = `Set sh = CreateObject("WScript.Shell")\r\nsh.Run "${cmd.replace(/"/g, '""')}", 0, False\r\n`;
+  const file = divertStartupFile();
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, vbs, 'utf8');
+  return true;
+}
+
+function removeDivertAutostart() {
+  try {
+    fs.rmSync(divertStartupFile(), { force: true });
+  } catch {
+    /* ignore */
+  }
+}
+
+function stopDivertDaemon(ctx) {
+  const pidFile = path.join(ctx.dataDir, 'divert.pid');
+  try {
+    const pid = Number(fs.readFileSync(pidFile, 'utf8').trim());
+    if (pid > 0) {
+      try {
+        process.kill(pid, 'SIGTERM');
+      } catch {
+        /* 已退出 */
+      }
+      if (process.platform === 'win32') {
+        spawnSync('taskkill', ['/PID', String(pid), '/F'], { windowsHide: true, timeout: 5000 });
+      }
+    }
+  } catch {
+    /* no pid */
+  }
+  try {
+    fs.rmSync(pidFile, { force: true });
+  } catch {
+    /* ignore */
+  }
+}
+
+function spawnDivertDaemon() {
+  const cli = fileURLToPath(import.meta.url);
+  const child = spawn(process.execPath, [cli, 'divert', 'serve'], {
+    detached: true,
+    stdio: 'ignore',
+    windowsHide: true,
+  });
+  child.unref();
+  return child.pid;
+}
+
+async function waitDivert(port, ms = 6000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if (await divertAlive(port, 600)) return true;
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  return false;
+}
+
+async function cmdDivert(args) {
+  const action = String(args._[0] || 'status');
+  const ctx = buildContext(contextOptions(args));
+  const asar = ctx.host?.asar || null;
+  const cfg = divertConfig(ctx.dataDir);
+  const port = Number(args.port) || cfg.port || 50100;
+
+  if (action === 'serve') {
+    const logDir = ctx.logsDir;
+    fs.mkdirSync(logDir, { recursive: true });
+    const logFile = path.join(logDir, 'divert.log');
+    const log = (line) => {
+      try {
+        fs.appendFileSync(logFile, `${new Date().toISOString()} ${line}\n`, 'utf8');
+      } catch {
+        /* ignore */
+      }
+    };
+    const server = createDivertServer({ ...cfg, port }, { log });
+    await new Promise((resolve) => server.listen(port, '127.0.0.1', resolve));
+    log(`LISTENING ${port}`);
+    try {
+      fs.writeFileSync(path.join(ctx.dataDir, 'divert.pid'), String(process.pid), 'utf8');
+    } catch {
+      /* ignore */
+    }
+    const close = () => {
+      try {
+        fs.rmSync(path.join(ctx.dataDir, 'divert.pid'), { force: true });
+      } catch {
+        /* ignore */
+      }
+      server.close(() => process.exit(0));
+    };
+    process.on('SIGINT', close);
+    process.on('SIGTERM', close);
+    await new Promise(() => {});
+    return 0;
+  }
+
+  if (action === 'status') {
+    const st = asar ? statusDivert(asar) : { state: 'unknown', why: 'no-host-asar' };
+    const targetPort = st.local ? st.port : cfg.port || 50100;
+    const alive = await divertAlive(targetPort);
+    const upToDate = st.local ? Boolean(await divertAlive(st.port)) : false;
+    process.stdout.write(`asar  : ${st.state}${st.local ? ` → http://127.0.0.1:${st.port}` : ''}${st.why ? ` (${st.why})` : ''}\n`);
+    process.stdout.write(`divert: ${alive ? '运行中' : '未运行'} · 端口 ${targetPort} · 模式 ${cfg.mode} · 帧 ${cfg.frame} · 历史上限 ${cfg.maxHistoryTurns}\n`);
+    return st.local && !upToDate ? 1 : 0;
+  }
+
+  if (action === 'apply') {
+    if (!asar) {
+      process.stderr.write('没找到 app.asar（可用 ANTIGRAVITY_INSTALL 指定安装目录）\n');
+      return 1;
+    }
+    if (antigravityRunning() && !args.force) {
+      process.stderr.write('Antigravity 正在运行：先完全退出再 apply（或加 --force）\n');
+      return 1;
+    }
+    const backup = `${asar}.agypurge-asar.bak`;
+    if (!fs.existsSync(backup)) fs.copyFileSync(asar, backup);
+    const plan = planDivert(asar, port);
+    if (!plan.ok) {
+      process.stderr.write(`改写端点失败：${plan.why}\n`);
+      return 1;
+    }
+    if (plan.changed) {
+      const orig = openAsar(asar);
+      const overrides = new Map([[plan.path, plan.override]]);
+      const packed = packAsar(orig, overrides);
+      const v = verifyPacked(orig, packed, overrides, ctx.host?.root);
+      if (!v.ok) {
+        process.stderr.write(`asar 自检失败，未落盘：${v.reasons.join(', ')}\n`);
+        return 1;
+      }
+      fs.writeFileSync(asar, packed);
+      try {
+        writeState(ctx.dataDir, { host: hostFingerprint(ctx.host) });
+      } catch {
+        /* ignore */
+      }
+      process.stdout.write(`✓ 端点已改指 http://127.0.0.1:${port}（${plan.path}）\n`);
+    } else {
+      process.stdout.write('端点已指向本地（无需改写）\n');
+    }
+    saveDivertConfig(ctx.dataDir, { port });
+    const alive = await divertAlive(port);
+    if (!alive) {
+      const pid = spawnDivertDaemon();
+      const ok = await waitDivert(port);
+      process.stdout.write(ok ? `✓ divert 已启动（pid ${pid}）\n` : '! divert 启动失败，查看插件日志 divert.log\n');
+      if (!ok) return 1;
+    } else {
+      process.stdout.write('✓ divert 已在运行\n');
+    }
+    if (!args['no-autostart']) writeDivertAutostart();
+    process.stdout.write('完全退出 Antigravity 再打开生效。\n');
+    return 0;
+  }
+
+  if (action === 'revert') {
+    stopDivertDaemon(ctx);
+    const backup = `${asar}.agypurge-asar.bak`;
+    if (asar && fs.existsSync(backup)) {
+      fs.copyFileSync(backup, asar);
+      fs.rmSync(backup, { force: true });
+      try {
+        writeState(ctx.dataDir, { host: hostFingerprint(ctx.host) });
+      } catch {
+        /* ignore */
+      }
+      process.stdout.write('✓ app.asar 已还原\n');
+    } else {
+      process.stdout.write('· 没有 asar 备份（可能本来就未改道）\n');
+    }
+    removeDivertAutostart();
+    process.stdout.write('✓ 已停止 divert 并移除开机自启\n重启 Antigravity 生效。\n');
+    return 0;
+  }
+
+  if (action === 'start' || action === 'stop' || action === 'autostart') {
+    if (action === 'start') {
+      if (await divertAlive(cfg.port || 50100)) {
+        process.stdout.write('divert 已在运行\n');
+        return 0;
+      }
+      const pid = spawnDivertDaemon();
+      const ok = await waitDivert(cfg.port || 50100);
+      process.stdout.write(ok ? `✓ divert 已启动（pid ${pid}）\n` : '启动失败\n');
+      return ok ? 0 : 1;
+    }
+    if (action === 'stop') {
+      stopDivertDaemon(ctx);
+      process.stdout.write('✓ 已停止 divert\n');
+      return 0;
+    }
+    const onOff = String(args._[1] || 'on');
+    if (onOff === 'on') {
+      writeDivertAutostart();
+      process.stdout.write('✓ 已写入开机自启（Startup VBS）\n');
+    } else {
+      removeDivertAutostart();
+      process.stdout.write('✓ 已移除开机自启\n');
+    }
+    return 0;
+  }
+
+  process.stderr.write('用法：agy-purge divert [status|apply|revert|start|stop|autostart on|off] [--port N] [--force] [--no-autostart]\n');
+  return 2;
+}
+
+/* ------------------------------------------------------------------ freeze */
+
+async function cmdFreeze(args, on) {
+  const ctx = buildContext(contextOptions(args));
+  const notes = [];
+  // 1) app_storage.json 的 autoCheckForUpdates（新版宿主读这个）
+  const store = path.join(userDataDir(), 'app_storage.json');
+  try {
+    if (fs.existsSync(store)) {
+      const data = JSON.parse(fs.readFileSync(store, 'utf8'));
+      data.autoCheckForUpdates = on ? 'false' : 'true';
+      fs.writeFileSync(store, JSON.stringify(data, null, 2), 'utf8');
+      notes.push(`app_storage.autoCheckForUpdates=${data.autoCheckForUpdates}`);
+    }
+  } catch {
+    notes.push('app_storage 写入失败');
+  }
+  // 2) resources/app-update.yml（更底层的更新源）
+  const yml = ctx.host?.root ? path.join(ctx.host.root, 'resources', 'app-update.yml') : null;
+  const bak = yml ? `${yml}.agypurge.bak` : null;
+  try {
+    if (yml && fs.existsSync(yml)) {
+      if (on) {
+        if (!fs.existsSync(bak)) fs.copyFileSync(yml, bak);
+        const text = fs.readFileSync(yml, 'utf8').replace(/^url:\s*.*$/m, 'url: http://127.0.0.1:1');
+        fs.writeFileSync(yml, text, 'utf8');
+        notes.push('app-update.yml → 127.0.0.1:1');
+      } else if (fs.existsSync(bak)) {
+        fs.copyFileSync(bak, yml);
+        fs.rmSync(bak, { force: true });
+        notes.push('app-update.yml 已还原');
+      } else {
+        const text = fs.readFileSync(yml, 'utf8').replace(/^url:\s*.*$/m, 'url: https://antigravity-hub-auto-updater-974169037036.us-central1.run.app/manifest/');
+        fs.writeFileSync(yml, text, 'utf8');
+        notes.push('app-update.yml 已恢复默认');
+      }
+    }
+  } catch {
+    notes.push('app-update.yml 处理失败');
+  }
+  process.stdout.write(`${on ? '冻结自动更新' : '解冻自动更新'}：\n${notes.map((n) => `  · ${n}`).join('\n') || '  · 无可改项'}\n`);
+  return 0;
+}
+
 /* ------------------------------------------------------------------ main */
 
 async function main() {
@@ -446,6 +733,12 @@ async function main() {
       return cmdHandoff(args);
     case 'sonar':
       return cmdSonar(args);
+    case 'divert':
+      return cmdDivert(args);
+    case 'freeze':
+      return cmdFreeze(args, true);
+    case 'unfreeze':
+      return cmdFreeze(args, false);
     case 'test-hook':
       return cmdTestHook(args);
     case 'hooks-preview':

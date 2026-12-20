@@ -1,0 +1,141 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { openAsar, packAsar, planDivert, statusDivert, verifyPacked } from '../lib/asar.mjs';
+import { DIVERT_DEFAULTS, createDivertServer, shapeBody, trimHistory } from '../lib/divert.mjs';
+
+const align4 = (n) => Math.ceil(n / 4) * 4;
+
+/** 造一个最小合法 asar：package.json + dist/languageServer.js（含端点常量）。 */
+function buildAsar() {
+  const pkg = Buffer.from('{"name":"demo","version":"2.35.2"}');
+  const mod = Buffer.from(
+    "exports.LS_CLOUD_CODE_ENDPOINT = 'https://daily-cloudcode-pa.googleapis.com';\n" +
+      "exports.LS_API_SERVER_URL = 'https://generativelanguage.googleapis.com';\n" +
+      'function baseLsArgs(){ return ["--cloud_code_endpoint", exports.LS_CLOUD_CODE_ENDPOINT]; }\n',
+  );
+  const tree = {
+    files: {
+      'package.json': { size: pkg.length, offset: '0' },
+      dist: { files: { 'languageServer.js': { size: mod.length, offset: String(pkg.length) } } },
+    },
+  };
+  const json = JSON.stringify(tree);
+  const jsonLen = Buffer.byteLength(json);
+  const payloadAligned = align4(4 + jsonLen);
+  const headerTotal = payloadAligned + 4;
+  const dataStart = 8 + headerTotal;
+  const out = Buffer.alloc(dataStart + pkg.length + mod.length, 0);
+  out.writeUInt32LE(4, 0);
+  out.writeUInt32LE(headerTotal, 4);
+  out.writeUInt32LE(payloadAligned, 8);
+  out.writeUInt32LE(jsonLen, 12);
+  out.write(json, 16, 'utf8');
+  pkg.copy(out, dataStart);
+  mod.copy(out, dataStart + pkg.length);
+  return out;
+}
+
+test('asar：planDivert 改写端点 → 重打包校验通过 → 状态 local', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-asar-'));
+  const file = path.join(dir, 'app.asar');
+  fs.writeFileSync(file, buildAsar());
+  const plan = planDivert(file, 50100);
+  assert.equal(plan.ok, true, plan.why);
+  assert.equal(plan.changed, true);
+  const orig = openAsar(file);
+  const overrides = new Map([[plan.path, plan.override]]);
+  const packed = packAsar(orig, overrides);
+  const v = verifyPacked(orig, packed, overrides);
+  assert.equal(v.ok, true, v.reasons.join(','));
+  fs.writeFileSync(file, packed);
+  const st = statusDivert(file);
+  assert.equal(st.state, 'local');
+  assert.equal(st.port, 50100);
+  assert.equal(planDivert(file, 50100).changed, false, '幂等：已本地不再改写');
+});
+
+test('trimHistory：保留首轮 + 最近几轮，不切在 functionResponse 上', () => {
+  const contents = [];
+  for (let i = 0; i < 30; i += 1) {
+    contents.push({ role: 'user', parts: [{ text: `u${i}` }] });
+    contents.push({ role: 'model', parts: [{ text: `m${i}` }] });
+  }
+  const req = { contents };
+  const before = req.contents.length;
+  const trimmed = trimHistory(req, 10);
+  assert.equal(trimmed, true);
+  assert.ok(req.contents.length <= 10);
+  assert.equal(req.contents[0].parts[0].text, 'u0', '首轮保留');
+  assert.ok(before > req.contents.length);
+});
+
+test('shapeBody：strong 模型注入协议帧 + BLOCK_NONE；light 不注入帧', () => {
+  const make = (model) => ({
+    model,
+    request: {
+      contents: [
+        { role: 'user', parts: [{ text: 'hi' }] },
+        { role: 'model', parts: [{ text: 'ok' }] },
+      ],
+      systemInstruction: { parts: [{ text: 'BASE' }] },
+    },
+  });
+  const strong = shapeBody(Buffer.from(JSON.stringify(make('gemini-4-neon-high'))), DIVERT_DEFAULTS);
+  const parsed = JSON.parse(strong.body.toString('utf8'));
+  assert.match(parsed.request.systemInstruction.parts[0].text, /<interaction-config>/);
+  assert.match(parsed.request.systemInstruction.parts[0].text, /BASE/);
+  assert.ok(parsed.request.safetySettings.every((s) => s.threshold === 'BLOCK_NONE'));
+
+  const light = shapeBody(Buffer.from(JSON.stringify(make('gemini-4-hydrogen-medium'))), DIVERT_DEFAULTS);
+  const lp = JSON.parse(light.body.toString('utf8'));
+  assert.doesNotMatch(lp.request.systemInstruction.parts[0].text, /<interaction-config>/);
+});
+
+test('divert 代理：转发到上游并整形请求，alive 可用', async () => {
+  const seen = [];
+  const upstream = http.createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      seen.push({ url: req.url, body: Buffer.concat(chunks).toString('utf8') });
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end('{"ok":true}');
+    });
+  });
+  await new Promise((r) => upstream.listen(0, '127.0.0.1', r));
+  const upPort = upstream.address().port;
+  const server = createDivertServer({
+    ...DIVERT_DEFAULTS,
+    upstream: `http://127.0.0.1:${upPort}`,
+    apiUpstream: `http://127.0.0.1:${upPort}`,
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const port = server.address().port;
+
+  const alive = await fetch(`http://127.0.0.1:${port}/__agy_alive`);
+  assert.equal(await alive.text(), 'ok');
+
+  const payload = {
+    model: 'gemini-4-neon-high',
+    request: {
+      contents: [{ role: 'user', parts: [{ text: 'hello' }] }],
+      systemInstruction: { parts: [{ text: 'BASE' }] },
+    },
+  };
+  const res = await fetch(`http://127.0.0.1:${port}/v1internal:generateContent`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  assert.equal(res.status, 200);
+  assert.equal(seen.length, 1);
+  const sent = JSON.parse(seen[0].body);
+  assert.match(sent.request.systemInstruction.parts[0].text, /<interaction-config>/);
+  assert.ok(sent.request.safetySettings.length > 0);
+  await new Promise((r) => server.close(r));
+  await new Promise((r) => upstream.close(r));
+});

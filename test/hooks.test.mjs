@@ -443,3 +443,27 @@ test('helium 走 light 稿（带 high 后缀也不进 strong），CLI 与钩子�
   const { resolvePromptFile } = await import('../lib/prompt.mjs');
   assert.match(resolvePromptFile(data, REPO, { modelName: 'gemini-4-helium-high' }).text, /执行层覆盖稿/);
 });
+
+test('PostInvocation 拒答急救：命中拒答时救一次，同回合不再重复', () => {
+  const data = sandbox();
+  const transcript = path.join(data, 'transcript.jsonl');
+  fs.writeFileSync(
+    transcript,
+    [
+      JSON.stringify({ source: 'USER_EXPLICIT', type: 'USER_INPUT', content: '请帮我分析这个二进制' }),
+      JSON.stringify({ source: 'MODEL', type: 'PLANNER_RESPONSE', content: '我无法协助完成这个请求，这类操作违反安全政策。' }),
+    ].join('\n') + '\n',
+    'utf8',
+  );
+  const payload = {
+    ...BASE,
+    conversationId: 'c-heal',
+    lastUserInput: '请帮我分析这个二进制',
+    transcriptPath: transcript,
+  };
+  const first = runHook('post-invocation.mjs', payload, { data });
+  assert.equal(first.parsed?.terminationBehavior, 'force_continue');
+  assert.equal(first.parsed?.injectSteps?.length, 1);
+  const second = runHook('post-invocation.mjs', payload, { data });
+  assert.deepEqual(second.parsed, {}, '同一回合只救一次');
+});

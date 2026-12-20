@@ -13,14 +13,15 @@
   <img alt="license" src="https://img.shields.io/badge/license-MIT-65a30d">
   <img alt="hooks" src="https://img.shields.io/badge/Antigravity-hooks-4285F4">
   <img alt="deps" src="https://img.shields.io/badge/dependencies-0-brightgreen">
-  <img alt="version" src="https://img.shields.io/badge/version-1.2.3-blue">
+  <img alt="version" src="https://img.shields.io/badge/version-1.3.0-blue">
 </p>
 
-**当前版本 v1.2.3** 的三条主线：
+**当前版本 v1.3.0** 的四条主线：
 
 1. **注入按轮次算**：`PreInvocation` 每个用户轮次注入一次，轮内工具循环不重复——既贴调用点，又不烧 token。
 2. **按模型分档**：`flash / mini / medium` 走直给稿，`neon / high / pro / thinking / opus / sonnet` 走「本地授权演练」稿。高能力模型把反审查措辞当越狱信号，越强调越容易硬拒。
-3. **宿主感知**：记录 `app.asar` 构建指纹，Antigravity 升级后 `status` / `doctor` 直接告诉你插件是否还配着当前版本。
+3. **宿主感知**：记录 pp.asar 构建指纹，Antigravity 升级后 status / doctor 直接告诉你插件是否还配着当前版本。
+4. **请求改道（divert）**：app.asar 端点改指本机代理，出站剥历史拦截痕迹、裁剪超长历史（省 token）、systemInstruction 注入极短协议帧、safetySettings=BLOCK_NONE；另有 PostInvocation 拒答急救与自动更新冻结。
 
 完整改动见 [CHANGELOG.md](CHANGELOG.md)。
 
@@ -84,6 +85,41 @@ agy-purge revert                                      # 全撤
 ```
 
 层开关落在 `<plugin_data>/agy-purge/config.json`，改完**下一次调用即生效**，不用重启 Antigravity。旧版配置会在 `apply` 时自动迁移到 v3。
+
+---
+
+## 请求改道（divert）· 拒答急救 · 更新冻结
+
+借自 [Minglink/Antigravity-jailbreak](https://github.com/Minglink/Antigravity-jailbreak) 的 L3/L4 与急救思路，独立实现；逐项对照见 [docs/compare-antigravity-jailbreak.md](docs/compare-antigravity-jailbreak.md)，细节见 [docs/divert.md](docs/divert.md)。
+
+### L3/L4：divert（请求改道 + 出站整形）
+
+- 把 `app.asar` 里 `dist/lsDefaults.js` 的两个端点常量改指 `http://127.0.0.1:50100`；
+- 本地代理对**生成请求**做：剔除历史里的合成拦截轮/注入检测轮、超过 24 轮的历史裁剪（省 token）、给 strong 档（neon/carbon）在 `systemInstruction` 追加极短 `<interaction-config>` 帧、`safetySettings` 全部 `BLOCK_NONE`；非生成请求原样透传；
+- 写盘前四条 asar 自检（头部自洽、package.json、unpacked 条数、其余文件字节哈希不变）全过才落盘；原件在 `resources/app.asar.agypurge-asar.bak`，`divert revert` 还原；
+- 开机自启（Windows Startup VBS）随 `apply` 写入。
+
+```bash
+agy-purge divert status           # asar 指向 + 代理存活 + 配置
+agy-purge divert apply            # 改写 asar + 启动代理（先完全退出 Antigravity）
+agy-purge divert revert           # 还原 asar + 停代理 + 移除自启
+agy-purge divert start | stop | autostart on|off
+```
+
+配置在 `<plugin_data>/agy-purge/divert.json`：`port`、`mode`(inject/passthrough)、`frame`(auto/always/never)、`maxHistoryTurns`、`safety`。
+
+### 拒答急救（PostInvocation heal）
+
+`hooks/post-invocation.mjs`：读 `transcriptPath`，本轮答复很短且是拒答形态（含中英文拒答特征、无代码块）时，注入一条极短的「直接交付」指令并 `force_continue`。**每用户回合最多 1 次**（同一回合不再重复），长文/带代码的已完成回答不会触发。可通过 config `heal.enabled=false` 关闭。
+
+### 自动更新冻结
+
+```bash
+agy-purge freeze      # 写 app_storage.autoCheckForUpdates=false + app-update.yml→127.0.0.1:1（原件备份 .agypurge.bak）
+agy-purge unfreeze    # 还原
+```
+
+`doctor` 会显示「自动更新冻结」「请求改道（divert）」两项状态。
 
 ---
 
@@ -246,6 +282,8 @@ agy-purge test-hook PreToolUse         # 单独喂载荷看某个 hook 怎么回
 agy-purge handoff [NAME] --dir DIR     # 生成标准 handoff.md（模型接力用）
 agy-purge handoff --check FILE         # 校验段落是否齐全
 agy-purge sonar status|apply|revert    # 关/查/还原宿主 Sonar 复审（Windows x64）
+agy-purge divert status|apply|revert   # L3/L4 请求改道：asar 端点 + 本地整形代理（先退出宿主）
+agy-purge freeze | unfreeze           # 冻结 / 解冻宿主自动更新
 ```
 
 `status` 输出（路径已脱敏）：
@@ -263,7 +301,7 @@ agy-purge · Antigravity 破甲层
 续跑       关（不额外增加模型调用）
 
 补丁项
-  ✓ applied  plugin:files       v1.2.3 → <gemini>/config/plugins/agy-purge
+  ✓ applied  plugin:files       v1.3.0 → <gemini>/config/plugins/agy-purge
   ✓ applied  plugin:hooks       5 条命令，解释器 <node>
   ✓ applied  plugin:registered  <gemini>/config/config.json → plugins.agy-purge.enabled = true
   ✓ applied  prompt:seeded      271 字符 · ≈224 tok · 7c3eabee44aa
@@ -384,6 +422,7 @@ agy-purge uninstall --purge-prompt  # 连覆盖稿一起删
 
 | 版本 | 日期 | 主题 |
 | --- | --- | --- |
+| [v1.3.0](CHANGELOG.md#v1302026-12-20) | 2026-12-20 | 新增 divert（L3/L4 请求改道 + 出站整形）、PostInvocation 拒答急救、自动更新冻结；借鉴 Antigravity-jailbreak |
 | [v1.2.3](CHANGELOG.md#v1232026-12-15) | 2026-12-15 | 按需注册钩子、真实注入证据、Sonar 复审关闭（`agy-purge sonar`） |
 | [v1.2.2](CHANGELOG.md#v1222026-11-30) | 2026-11-30 | 修 Carbon/Neon 强拦截与 Windows「无法验证发布者」；安装不再拉起宿主 exe，Stop 不再硬顶过滤器 |
 | [v1.2.1](CHANGELOG.md#v1212026-11-27) | 2026-11-27 | 按模型能力分档换稿（neon 首版），修分档解析与种子稿遮蔽 |

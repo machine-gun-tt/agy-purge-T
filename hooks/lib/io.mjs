@@ -92,6 +92,7 @@ export const DEFAULT_CONFIG = {
   gate: { autoAllow: true, askPatterns: [], denyPatterns: [] },
   // minExecution：至少要跑过一步再谈「偷懒收工」。executionNum 为 1 通常是模型直接拒答/被拦，续跑只会硬顶过滤器。
   continue: { max: 2, minExecution: 2 },
+  heal: { enabled: true },
   log: { enabled: true, toolEvents: false, maxBytes: 262144 },
 };
 
@@ -163,6 +164,7 @@ export function readConfig() {
       prompt: { ...DEFAULT_CONFIG.prompt, ...(config.prompt || {}) },
       gate: { ...DEFAULT_CONFIG.gate, ...(config.gate || {}) },
       continue: { ...DEFAULT_CONFIG.continue, ...(config.continue || {}) },
+      heal: { ...DEFAULT_CONFIG.heal, ...(config.heal || {}) },
       log: { ...DEFAULT_CONFIG.log, ...(config.log || {}) },
     };
   } catch {

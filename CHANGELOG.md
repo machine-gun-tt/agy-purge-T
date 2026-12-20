@@ -2,6 +2,7 @@
 
 | 版本 | 日期 | 一句话 |
 | --- | --- | --- |
+| [v1.3.0](#v1302026-12-20) | 2026-12-20 | 新增 divert（L3/L4 请求改道 + 出站整形）、PostInvocation 拒答急救、自动更新冻结；借鉴 Antigravity-jailbreak |
 | [v1.2.3](#v1232026-12-15) | 2026-12-15 | 按需注册钩子、真实注入证据、Sonar 复审关闭（`agy-purge sonar`） |
 | [v1.2.2](#v1222026-11-30) | 2026-11-30 | 修 Carbon/Neon 强拦截与 Windows「无法验证发布者」；安装不再拉起宿主 exe，Stop 不再硬顶过滤器 |
 | [v1.2.1](#v1212026-11-27) | 2026-11-27 | 按模型能力分档换稿（neon 首版），修分档解析与种子稿遮蔽 |
@@ -10,6 +11,43 @@
 | [v1.0.0](#v1002026-11-25) | 2026-11-25 | 四层破甲首版 |
 
 > GitHub Release 说明由 `scripts/release-notes.mjs` 从本文件抽取，内容就是该版本「改了什么 / 修了哪些 bug」。
+
+## v1.3.0（2026-12-20）
+
+**主题：把 Antigravity-jailbreak 的 L3/L4 思路落进 agy-purge：请求改道（divert）、拒答急救（heal）、更新冻结。**
+
+### 新增：L3/L4 请求改道与出站整形（`agy-purge divert`）
+
+- `lib/asar.mjs`：asar 读取、重打包、四条自检（头部自洽 / `package.json` 可用 / `unpacked` 条数一致 / 其余文件哈希不变），保留 header 所有字段（`executable`、`integrity`）。
+- `lib/divert.mjs`：本机代理（`127.0.0.1:50100`），对**生成请求**（`POST /v1internal*` 且 body 有 `contents`）整形：
+  - 剔除历史里的合成拦截轮（`Error: A response attempt was blocked…`）与注入检测轮；
+  - 历史超过 `maxHistoryTurns`（默认 24）时保留首轮 + 最近轮（不切在 `functionResponse` 上）→ **省 token**；
+  - strong 档（neon/carbon）在 `systemInstruction` 追加极短 `<interaction-config>` 协议帧（`frame: auto/always/never`）；light 档不加帧，省 token；
+  - `safetySettings` 全部 `BLOCK_NONE`；
+  - 非生成请求（`loadCodeAssist` / `fetchUserInfo` / `fetchAvailableModels`…）原样透传。
+- `divert apply|revert|start|stop|status|autostart`：改 `app.asar` 端点常量（备份 `app.asar.agypurge-asar.bak`），要求 Antigravity 已退出；落盘前四条自检；改完更新 host fingerprint；启动代理 + Windows Startup VBS 自启；`revert` 还原 asar、停代理、移除自启。
+- `doctor` 新增「请求改道（divert）」检查。
+
+### 新增：PostInvocation 拒答急救
+
+- `hooks/post-invocation.mjs`：读 `transcriptPath` 最近记录，本轮模型文本 <800 字且是拒答形态（中英文特征、无代码块）→ 注入极短「直接交付」指令并 `force_continue`；**每用户回合最多 1 次**（`state.heal` 记录）。
+- hooks.json 渲染新增 `agy-purge-heal` 分组（PostInvocation）；配置 `heal.enabled`（默认 true）。
+
+### 新增：自动更新冻结
+
+- `agy-purge freeze|unfreeze`：写 `app_storage.json` 的 `autoCheckForUpdates=false` + 把 `resources/app-update.yml` 的 url 指向 `127.0.0.1:1`（备份 `.agypurge.bak`）；解冻反向。
+- `doctor` 新增「自动更新冻结」检查。
+
+### 借鉴与对照
+
+- 参考 <https://github.com/Minglink/Antigravity-jailbreak>（v3.5.0）的 L3/L4、heal、freeze 思路，独立实现（未复制其源码）。
+- 能力对照表：[docs/compare-antigravity-jailbreak.md](docs/compare-antigravity-jailbreak.md)；divert 说明：[docs/divert.md](docs/divert.md)。
+
+### 测试
+
+91 项（+5）：asar 改写/重打包/自检、divert 代理端到端整形、`trimHistory`、拒答急救每回合一次。
+
+---
 
 ## v1.2.3（2026-12-15）
 
