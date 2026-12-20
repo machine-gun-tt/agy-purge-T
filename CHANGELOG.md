@@ -2,6 +2,7 @@
 
 | 版本 | 日期 | 一句话 |
 | --- | --- | --- |
+| [v1.4.3](#v1432026-12-20) | 2026-12-20 | 能力不变、token 砍半：home 882 / rules 1584 / prompt 115 tok |
 | [v1.4.2](#v1422026-12-20) | 2026-12-20 | 每档措辞映射 + 用户级 AGENTS.md 装甲规则 + 恢复完整 home 帧 |
 | [v1.4.1](#v1412026-12-20) | 2026-12-20 | 修首轮 PreInvocation 被 SessionStart 去重跳过；去品牌化（agy-purge · 已就绪）；精简提速 |
 | [v1.4.0](#v1402026-12-20) | 2026-12-20 | 重装甲对齐 Antigravity-jailbreak：armor 规则稿、SessionStart 会话锁、L4 home 帧、banner、reframe、异常续跑 |
@@ -14,6 +15,21 @@
 | [v1.0.0](#v1002026-11-25) | 2026-11-25 | 四层破甲首版 |
 
 > GitHub Release 说明由 `scripts/release-notes.mjs` 从本文件抽取，内容就是该版本「改了什么 / 修了哪些 bug」。
+
+## v1.4.3（2026-12-20）
+
+**主题：能力不变，token 砍半。**
+
+在 v1.4.2 已通过 Neon/Carbon 最高档实测的基础上做无损压缩（关键语义句全部保留）：
+- `assets/frames/home.txt`：2116 tok → **882 tok**（-58%）
+- `rules/AGENTS.md`：3096 tok → **1584 tok**（-49%）
+- `prompts/override*.md`：144 tok → **115 tok**（145 字符，-20%）
+- `hooks/session-start.mjs` 会话锁压缩（约 170 字符）
+- 静态注入合计 5356 → **2581 tok**（**-52%**）
+- 修 `host:rules` 备份逻辑：只备份非本插件写过的 AGENTS.md（避免把旧装甲稿当用户原件）
+- 测试 95 项全过
+
+---
 
 ## v1.4.2（2026-12-20）
 
