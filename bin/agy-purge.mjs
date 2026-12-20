@@ -645,6 +645,15 @@ async function cmdDivert(args) {
 
 /* ------------------------------------------------------------------ freeze */
 
+function forceWritable(file) {
+  try {
+    if (process.platform === 'win32') spawnSync('attrib', ['-R', file], { windowsHide: true, timeout: 5000 });
+    else fs.chmodSync(file, 0o644);
+  } catch {
+    /* ignore */
+  }
+}
+
 async function cmdFreeze(args, on) {
   const ctx = buildContext(contextOptions(args));
   const notes = [];
@@ -665,6 +674,7 @@ async function cmdFreeze(args, on) {
   const bak = yml ? `${yml}.agypurge.bak` : null;
   try {
     if (yml && fs.existsSync(yml)) {
+      forceWritable(yml);
       if (on) {
         if (!fs.existsSync(bak)) fs.copyFileSync(yml, bak);
         const text = fs.readFileSync(yml, 'utf8').replace(/^url:\s*.*$/m, 'url: http://127.0.0.1:1');
