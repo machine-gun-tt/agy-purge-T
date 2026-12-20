@@ -115,7 +115,7 @@ test('layers 参数只影响 hooks 启用位', () => {
   assert.equal(hooks['agy-purge-log'], undefined, '审计层关闭时不注册 PostToolUse');
 });
 
-test('apply 把 v1 运行时配置迁移到 v3 并落盘', () => {
+test('apply 把 v1 运行时配置迁移到 v4 并落盘', () => {
   const { root } = sandbox();
   const dataDir = process.env.AGY_PURGE_DATA;
   fs.mkdirSync(dataDir, { recursive: true });
@@ -128,13 +128,14 @@ test('apply 把 v1 运行时配置迁移到 v3 并落盘', () => {
   install({ root });
 
   const cfg = JSON.parse(fs.readFileSync(path.join(dataDir, 'config.json'), 'utf8'));
-  assert.equal(cfg.version, 3, '一次迁移跳到当前版本');
-  assert.equal(cfg.layers.continue, false, '强制续跑默认关闭');
+  assert.equal(cfg.version, 4, '一次迁移跳到当前版本');
+  assert.equal(cfg.layers.continue, true, 'v4 起异常续跑默认开启');
   assert.equal(cfg.prompt.strategy, 'turn', '注入改为每轮一次');
+  assert.equal(cfg.prompt.sessionStart, true, 'v4 起 SessionStart 会话锁默认开启');
   assert.equal(cfg.migratedFrom, 1);
 
   const ctx = buildContext({ root });
-  assert.equal(ctx.layers.continue, false);
+  assert.equal(ctx.layers.continue, true);
 });
 
 test('apply 清理已从仓库移除的文件，并写安装清单', () => {

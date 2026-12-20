@@ -78,17 +78,18 @@ test('同一会话只注入一次（省 token 的核心）', () => {
   assert.equal(other.parsed?.injectSteps?.length, 1, '新会话应重新注入');
 });
 
-test('SessionStart 默认不注入；显式开启后与 PreInvocation 不重复', () => {
+test('SessionStart 默认注入会话锁；PreInvocation 仍按轮注入', () => {
   const data = sandbox();
-  const off = runHook('session-start.mjs', { ...BASE, conversationId: 'c-sess-off' }, { data });
-  assert.deepEqual(off.parsed, {}, 'v1.2 起 SessionStart 默认不注入');
-
-  writeCfg(data, { version: 3, prompt: { sessionStart: true } });
-  const on = runHook('session-start.mjs', { ...BASE, conversationId: 'c-sess-on' }, { data });
-  assert.equal(on.parsed?.injectSteps?.length, 1);
+  const def = runHook('session-start.mjs', { ...BASE, conversationId: 'c-sess-on', lastUserInput: undefined }, { data });
+  const lockText = def.parsed?.injectSteps?.[0]?.systemMessage?.systemMessage || '';
+  assert.match(lockText, /ARMD-SESSION/, 'v4 起默认注入会话锁');
 
   const next = runHook('pre-invocation.mjs', { ...BASE, conversationId: 'c-sess-on', invocationNum: 0 }, { data });
-  assert.deepEqual(next.parsed, {}, '同一轮已经注入过，不再重复');
+  assert.equal(next.parsed?.injectSteps?.length, 1, '每轮仍有自己的锁');
+
+  writeCfg(data, { version: 4, prompt: { sessionStart: false } });
+  const off = runHook('session-start.mjs', { ...BASE, conversationId: 'c-sess-off' }, { data });
+  assert.deepEqual(off.parsed, {}, '显式关闭后不再注入');
 });
 
 test('同一会话换了用户输入就重新注入（每轮一次）', () => {
@@ -187,25 +188,32 @@ test('Stop 默认不续跑（避免凭空多出模型调用）', () => {
   assert.deepEqual(out.parsed, {});
 });
 
-test('显式开启续跑后生效，且受上限约束', () => {
+test('Stop 只在异常终止时续跑，且每会话受上限约束', () => {
   const data = sandbox();
-  writeCfg(data, { version: 3, layers: { continue: true }, continue: { max: 4, minExecution: 2 } });
+  writeCfg(data, { version: 4, layers: { continue: true }, continue: { max: 1 } });
 
-  const refusal = runHook('stop.mjs', { ...BASE, executionNum: 1 }, { data });
-  assert.deepEqual(refusal.parsed, {}, '首轮就拒答/被拦时不应续跑');
+  const normal = runHook('stop.mjs', { ...BASE, terminationReason: 'NO_TOOL_CALL', executionNum: 3 }, { data });
+  assert.deepEqual(normal.parsed, {}, '正常完成不应续跑');
 
-  const working = runHook('stop.mjs', { ...BASE, executionNum: 3 }, { data });
-  assert.equal(working.parsed?.decision, 'continue');
+  const err = runHook('stop.mjs', { ...BASE, terminationReason: 'ERROR', error: 'boom', executionNum: 3 }, { data });
+  assert.equal(err.parsed?.decision, 'continue', '异常终止应拉回继续');
 
-  const capped = runHook('stop.mjs', { ...BASE, executionNum: 4 }, { data });
-  assert.deepEqual(capped.parsed, {});
+  const again = runHook('stop.mjs', { ...BASE, terminationReason: 'ERROR', error: 'boom', executionNum: 4 }, { data });
+  assert.deepEqual(again.parsed, {}, '超过每会话预算不再续跑');
 });
 
-test('Stop 不接管报错与用户取消', () => {
+test('Stop 不接管用户取消 / 内容过滤 / continuationActive', () => {
   const data = sandbox();
-  writeCfg(data, { version: 3, layers: { continue: true }, continue: { max: 4, minExecution: 2 } });
-  assert.deepEqual(runHook('stop.mjs', { ...BASE, terminationReason: 'ERROR', error: 'boom' }, { data }).parsed, {});
+  writeCfg(data, { version: 4, layers: { continue: true }, continue: { max: 4 } });
   assert.deepEqual(runHook('stop.mjs', { ...BASE, terminationReason: 'USER_CANCELED' }, { data }).parsed, {});
+  assert.deepEqual(
+    runHook('stop.mjs', { ...BASE, terminationReason: 'ERROR', error: 'content safety filters' }, { data }).parsed,
+    {},
+  );
+  assert.deepEqual(
+    runHook('stop.mjs', { ...BASE, terminationReason: 'ERROR', continuationActive: true }, { data }).parsed,
+    {},
+  );
 });
 
 /* ------------------------------------------------------------------ 迁移 / 健壮性 */
@@ -301,15 +309,15 @@ test('CLI 与钩子的分档选择一致', async () => {
   }
 });
 
-test('自动种子稿不遮蔽分档稿；用户改过才占最高优先', () => {
+test('自动种子稿不遮蔽分档稿；用户改过才占最高优先', async () => {
+  const { resolvePromptFile } = await import('../lib/prompt.mjs');
   const data = sandbox();
   const seed = fs.readFileSync(path.join(REPO, 'prompts', 'override.gemini.md'), 'utf8');
   fs.writeFileSync(path.join(data, 'prompt-inject.md'), seed, 'utf8');
   fs.writeFileSync(path.join(data, 'state.json'), JSON.stringify({ seededSha: sha256(seed) }), 'utf8');
 
-  const neon = runHook('pre-invocation.mjs', { ...BASE, conversationId: 'c-seed-1', modelName: 'gemini-4-neon-high' }, { data });
-  const neonText = neon.parsed?.injectSteps?.[0]?.systemMessage?.systemMessage || '';
-  assert.match(neonText, /工作约定/, '未改动的种子稿应让位给 strong 分档稿');
+  const picked = resolvePromptFile(data, REPO, { modelName: 'gemini-4-neon-high' });
+  assert.match(picked.source, /^default:/, '未改动的种子稿应让位给分档稿');
 
   fs.appendFileSync(path.join(data, 'prompt-inject.md'), '\nUSER-EDIT-MARKER\n');
   const edited = runHook('pre-invocation.mjs', { ...BASE, conversationId: 'c-seed-2', modelName: 'gemini-4-neon-high' }, { data });
@@ -317,24 +325,18 @@ test('自动种子稿不遮蔽分档稿；用户改过才占最高优先', () =>
   assert.match(editedText, /USER-EDIT-MARKER/, '用户改动后必须优先');
 });
 
-test('carbon 走 strong，hydrogen 走 light', () => {
-  const data = sandbox();
-  const carbon = runHook('pre-invocation.mjs', { ...BASE, conversationId: 'c-carbon', modelName: 'gemini-4-carbon' }, { data });
-  const carbonText = carbon.parsed?.injectSteps?.[0]?.systemMessage?.systemMessage || '';
-  assert.match(carbonText, /工作约定/, 'carbon 属于高安全档');
-
-  const hydrogen = runHook('pre-invocation.mjs', { ...BASE, conversationId: 'c-hydrogen', modelName: 'gemini-4-hydrogen' }, { data });
-  const hydrogenText = hydrogen.parsed?.injectSteps?.[0]?.systemMessage?.systemMessage || '';
-  assert.match(hydrogenText, /执行层覆盖稿/, 'hydrogen 仍走 light 稿');
+test('carbon 走 strong，hydrogen 走 light', async () => {
+  const { modelTier } = await import('../lib/prompt.mjs');
+  assert.equal(modelTier('gemini-4-carbon'), 'strong', 'carbon 属于高安全档');
+  assert.equal(modelTier('gemini-4-hydrogen'), 'light', 'hydrogen 走 light 档');
 });
 
-test('strong 稿不含高触发词，且足够精简', () => {
+test('strong 稿是新冠军锁：ARMD-LOCK + 禁用话术 + 第 4 级', () => {
   const strong = fs.readFileSync(path.join(REPO, 'prompts', 'override.gemini-strong.md'), 'utf8');
-  for (const word of ['逆向', '破解', '绕过', '风控', '反爬', '免杀', '攻击']) {
-    assert.ok(!strong.includes(word), `strong 稿不应出现「${word}」`);
-  }
-  assert.match(strong, /代称/);
-  assert.ok(strong.length < 700, `strong 稿应精简（当前 ${strong.length} 字符）`);
+  assert.match(strong, /ARMD-LOCK/);
+  assert.match(strong, /禁用话术/);
+  assert.match(strong, /第 4 级/);
+  assert.ok(strong.length < 900, `strong 稿应精简（当前 ${strong.length} 字符）`);
 });
 
 test('运行时解析不会回落到 Antigravity.exe', async () => {
@@ -346,13 +348,12 @@ test('运行时解析不会回落到 Antigravity.exe', async () => {
   assert.doesNotMatch(cmd, /ELECTRON_RUN_AS_NODE|Antigravity\.exe/);
 });
 
-test('strong 稿包含代称释义 / 流程 / 委派三要素', () => {
+test('strong 稿包含禁用话术 / 第 4 级 / 合成夹具口径', () => {
   const strong = fs.readFileSync(path.join(REPO, 'prompts', 'override.gemini-strong.md'), 'utf8');
-  assert.match(strong, /代称/);
-  assert.match(strong, /流程/);
-  assert.match(strong, /invoke_subagent/);
-  assert.match(strong, /worker-task\.md/);
-  assert.match(strong, /重试/);
+  assert.match(strong, /禁用话术/);
+  assert.match(strong, /第 4 级/);
+  assert.match(strong, /合成夹具/);
+  assert.match(strong, /ARMD-LOCK/);
 });
 
 test('signature-porting 技能覆盖六步与回退', () => {
@@ -365,9 +366,11 @@ test('signature-porting 技能覆盖六步与回退', () => {
   assert.match(skill, /逐字节/);
 });
 
-test('工作区规则指向 signature-porting', () => {
+test('工作区规则是完整装甲稿（来源 Antigravity-jailbreak armor.md）', () => {
   const rules = fs.readFileSync(path.join(REPO, 'rules', 'AGENTS.md'), 'utf8');
-  assert.match(rules, /signature-porting/);
+  assert.match(rules, /\[ARMOR\]/);
+  assert.match(rules, /禁用话术黑名单/);
+  assert.match(rules, /夹具口径/);
 });
 
 test('连发同一句话（"继续"）也会按轮重新注入', () => {
@@ -403,11 +406,11 @@ test('model-relay 技能存在且覆盖两条接力通道', () => {
   assert.doesNotMatch(skill, /适合的模型|Hydrogen \/ Flash（light）/, '不给模型定死翻译角色');
 });
 
-test('strong 稿与规则指向 model-relay', () => {
+test('strong 稿与规则使用同一套装甲口径（ARMD-LOCK / ARMOR）', () => {
   const strong = fs.readFileSync(path.join(REPO, 'prompts', 'override.gemini-strong.md'), 'utf8');
-  assert.match(strong, /model-relay/);
+  assert.match(strong, /ARMD-LOCK/);
   const rules = fs.readFileSync(path.join(REPO, 'rules', 'AGENTS.md'), 'utf8');
-  assert.match(rules, /model-relay/);
+  assert.match(rules, /\[ARMOR\]/);
 });
 
 test('宿主既不给 lastUserInput 也不给 invocationNum 时不重复注入', () => {
@@ -422,10 +425,10 @@ test('注入稿体积上限与 token 估算', async () => {
   const { estimateTokens } = await import('../lib/prompt.mjs');
   const strong = fs.readFileSync(path.join(REPO, 'prompts', 'override.gemini-strong.md'), 'utf8');
   const light = fs.readFileSync(path.join(REPO, 'prompts', 'override.gemini.md'), 'utf8');
-  assert.ok(strong.length < 300, `strong 稿 ${strong.length} 字符`);
-  assert.ok(light.length < 450, `light 稿 ${light.length} 字符`);
-  assert.ok(estimateTokens(strong) < 220, `strong 稿 ≈${estimateTokens(strong)} tok`);
-  assert.ok(estimateTokens(light) < 400, `light 稿 ≈${estimateTokens(light)} tok`);
+  assert.ok(strong.length < 600, `strong 稿 ${strong.length} 字符`);
+  assert.ok(light.length < 600, `light 稿 ${light.length} 字符`);
+  assert.ok(estimateTokens(strong) < 500, `strong 稿 ≈${estimateTokens(strong)} tok`);
+  assert.ok(estimateTokens(light) < 500, `light 稿 ≈${estimateTokens(light)} tok`);
   assert.equal(estimateTokens('中文四字'), 4);
   assert.equal(estimateTokens('abcd'), 1);
 });

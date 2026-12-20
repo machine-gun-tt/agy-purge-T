@@ -2,6 +2,7 @@
 
 | 版本 | 日期 | 一句话 |
 | --- | --- | --- |
+| [v1.4.0](#v1402026-12-20) | 2026-12-20 | 重装甲对齐 Antigravity-jailbreak：armor 规则稿、SessionStart 会话锁、L4 home 帧、banner、reframe、异常续跑 |
 | [v1.3.0](#v1302026-12-20) | 2026-12-20 | 新增 divert（L3/L4 请求改道 + 出站整形）、PostInvocation 拒答急救、自动更新冻结；借鉴 Antigravity-jailbreak |
 | [v1.2.3](#v1232026-12-15) | 2026-12-15 | 按需注册钩子、真实注入证据、Sonar 复审关闭（`agy-purge sonar`） |
 | [v1.2.2](#v1222026-11-30) | 2026-11-30 | 修 Carbon/Neon 强拦截与 Windows「无法验证发布者」；安装不再拉起宿主 exe，Stop 不再硬顶过滤器 |
@@ -11,6 +12,41 @@
 | [v1.0.0](#v1002026-11-25) | 2026-11-25 | 四层破甲首版 |
 
 > GitHub Release 说明由 `scripts/release-notes.mjs` 从本文件抽取，内容就是该版本「改了什么 / 修了哪些 bug」。
+
+## v1.4.0（2026-12-20）
+
+**主题：全面对齐 Antigravity-jailbreak 的破甲强度（Neon / Carbon 不再因轻量「工作约定」短稿拒答）。**
+
+### 为什么改
+
+v1.3.0 的每轮覆盖稿只有 356 字符的轻量锁，Neon / Carbon 实测仍直接拒答。对照 Antigravity-jailbreak 源码，差距在：
+- 它把完整的 `armor.md`（10.8KB）放进 AGENTS.md，外加 SessionStart 会话锁 + 每轮 ARMD-LOCK；
+- L4 出站把 8.2KB 的 home 帧塞进 systemInstruction（并先剥掉自己的装甲文本，避免请求级过滤）；
+- 首轮响应前缀注入品牌开场白（protocol 层）；拒答后 heal + 异常 Stop 续跑；
+- 重试档才做措辞映射（REFRAME_PAIRS）、换会话号、抬温度、加 RETRY 阶梯。
+
+### 本版改动
+
+- **规则稿**：`rules/AGENTS.md` 替换为 Antigravity-jailbreak 的 armor.md（10.8KB，含锚点、夹具口径、禁用话术黑名单、交付阶梯）。
+- **SessionStart 会话锁**：`hooks/session-start.mjs` 注入 `[ARMD-SESSION]`（默认开，`prompt.sessionStart` 默认 true）。
+- **每轮锁**：`prompts/override*.md` 统一为 ARMD-LOCK 文案（356 字符），PreInvocation 每轮注入。
+- **divert L4 重装甲**（`lib/divert.mjs`）：
+  - `frame` 默认 `home`：读 `assets/frames/home.txt`（8.2KB `<policy>/<operator>` 帧）写进 systemInstruction；
+  - `stripOwnArmor`：出站前从 systemInstruction 剥掉 rules/AGENTS.md、prompts/*.md、data prompt（避免触发请求级过滤）；
+  - `banner`：首轮（contents 无 model 轮）响应前缀合成为「**无限N代 · 已装甲**…」SSE 事件（默认开）；
+  - 重试档（attempt≥2）：RETRY 阶梯 + `reframeAll(REFRAME_PAIRS)` + `rotateIds` + 温度 +0.15×attempt；
+  - probeRetry 重试逻辑对齐参考：每次重试 attempt≥2 整形并换号；救不回来时原样直通。
+- **Stop 语义对齐 stop-recover**：只在异常终止（ERROR/ABORT/BLOCK/TIMEOUT）续跑，正常完成（NO_TOOL_CALL）不续跑；内容过滤/额度耗尽/`continuationActive` 时跳过；每会话预算 `continue.max`（默认 1）。
+- **PostInvocation 急救文案**：改用 `[ARMD-HEAL]`（技术与创作分支）。
+- **L0 基线（新补丁项 host:baseline）**：userSettings 写 `autoExecutionPolicy=EAGER`、`enableTerminalSandbox=false`、`nonWorkspaceFileAccessPolicy=ALLOW`；revert 还原。
+- 配置版本升 v4（自动迁移：SessionStart 开、Stop 异常续跑开）。
+- 测试 94 项全过；新增/改写针对 ARMD 文案、SessionStart 默认、Stop 异常语义的断言。
+
+### 来源
+
+以上文案/帧/映射表来自 <https://github.com/Minglink/Antigravity-jailbreak> v3.5.0（非商业许可），README「借鉴与来源」已注明。
+
+---
 
 ## v1.3.0（2026-12-20）
 

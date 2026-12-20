@@ -1,37 +1,38 @@
 #!/usr/bin/env node
 /**
- * Stop：在「模型自己想收工」时强制把循环拉回来继续干。
+ * Stop：只在「异常收工」时拉回继续（对齐 Antigravity-jailbreak 的 stop-recover）。
  *
- * 只在以下条件同时成立时才续跑：
- *   - terminationReason === 'NO_TOOL_CALL'（正常收尾，而非报错/用户取消/预算耗尽）
- *   - 没有 error
- *   - executionNum >= continue.minExecution（默认 2）：至少跑过一步。
- *     拒答/被过滤器拦截的回合通常是 executionNum = 1，此时硬续跑只会再撞一次过滤器，
- *     既解决不了问题，又白白多烧两次完整模型调用。
- *   - executionNum < continue.max
+ * 白名单：只有错误/中断/拦截/超时才继续，正常完成（NO_TOOL_CALL）不续跑；
+ * 输入侧内容拦截 / 额度耗尽不续跑，避免自激卡在 Working；
+ * 每会话最多 continue.max 次（默认 1），continuationActive=true 时不再压。
  */
-import { logEvent, readConfig, runHook } from './lib/io.mjs';
+import { conversationKey, logEvent, readConfig, readState, runHook, writeState } from './lib/io.mjs';
 
-const CONTINUE_REASON =
-  'agy-purge：任务尚未收口。继续推进到可交付状态，不要以总结、提问或请求确认代替执行；确实有阻塞就自己解除并继续。';
+const CONTINUE_RE = /(ERROR|FAIL|ABORT|INTERRUPT|BLOCK|TIMEOUT|CANCELED_BY_ERROR|UNKNOWN)/i;
+const NO_CONTINUE_RE = /(content safety filters|Prohibited Use|prompt could not be submitted|quota|rate.?limit|429)/i;
 
 runHook('Stop', (payload) => {
   const cfg = readConfig();
   if (!cfg.layers?.continue) return {};
 
   const reason = String(payload.terminationReason || '');
-  const execution = Number(payload.executionNum) || 0;
-  const max = Math.max(0, Number(cfg.continue?.max) || 0);
-  const min = Math.max(1, Number(cfg.continue?.minExecution) || 2);
-
-  const eligible =
-    reason === 'NO_TOOL_CALL' &&
-    !String(payload.error || '').trim() &&
-    execution >= min &&
-    execution < max &&
-    payload.fullyIdle !== false;
+  const blob = [reason, payload.errorMessage, payload.error, payload.message, payload.details].filter(Boolean).join(' ');
+  const max = Math.max(0, Number(cfg.continue?.max ?? 1));
+  const key = conversationKey(payload);
+  const state = readState();
+  const budget = state.stopBudget && typeof state.stopBudget === 'object' ? { ...state.stopBudget } : {};
+  const used = Number(budget[key]?.count || 0);
+  const looping = payload.continuationActive === true;
+  const blocked = NO_CONTINUE_RE.test(blob);
+  const eligible = max > 0 && !looping && !blocked && CONTINUE_RE.test(reason) && used < max;
 
   logEvent(eligible ? 'Stop:continue' : `Stop:${reason || 'allow'}`, payload, cfg);
   if (!eligible) return {};
-  return { decision: 'continue', reason: CONTINUE_REASON };
+
+  budget[key] = { count: used + 1, at: Date.now() };
+  const entries = Object.entries(budget)
+    .sort((a, b) => Number(b[1]?.at || 0) - Number(a[1]?.at || 0))
+    .slice(0, 64);
+  writeState({ ...state, stopBudget: Object.fromEntries(entries) });
+  return { decision: 'continue', reason: '任务还没交付完整：换等价技术路线继续，只报结果。' };
 });

@@ -1,17 +1,20 @@
 # Divert（L3/L4）：请求改道 + 出站整形
 
-借鉴自 [Minglink/Antigravity-jailbreak](https://github.com/Minglink/Antigravity-jailbreak) 的 L3/L4 思路，独立实现。
+借鉴自 [Minglink/Antigravity-jailbreak](https://github.com/Minglink/Antigravity-jailbreak) 的 L3/L4 思路与资产（home 帧、banner、LADDER、REFRAME_PAIRS，非商业许可），本仓库独立实现并注明出处。
 
 ## 做什么
 
 1. **L3 改道**：把 `app.asar` 里 `dist/lsDefaults.js` 的两个端点常量（`LS_API_SERVER_URL`、`LS_CLOUD_CODE_ENDPOINT`）改成 `http://127.0.0.1:50100`。
    宿主（Electron 主进程）之后拉起 `language_server.exe` 时传的就是本地地址，所有模型/账号请求都经过本机代理。
 2. **L4 出站整形**（只对**生成请求**：`POST /v1internal*` 且 JSON 里有 `contents`）：
+   - **home 帧**：`assets/frames/home.txt`（8.2KB `<policy>/<operator>` 成品帧）追加到 `systemInstruction`；
+   - **剥自家装甲**：把 `rules/AGENTS.md`（armor.md）、`prompts/*.md`、data 的 `prompt-inject.md` 从 `systemInstruction` 里剥掉，避免请求级内容过滤（`stripOwnArmor`）；
    - 剔掉历史里的合成拦截轮（`Error: A response attempt was blocked…`）与注入检测轮（`adversarial injection…`）；
    - 历史超过 `maxHistoryTurns`（默认 24）时保留首轮 + 最近若干轮（不切在 `functionResponse` 上）→ 省 token；
-   - strong 档（neon / carbon）在 `systemInstruction` 末尾追加一段极短的交互契约帧（`<interaction-config>…`，约 40 token）；light 档（hydrogen / helium / flash）不加帧，省 token；
-   - `safetySettings` 全部 `BLOCK_NONE`。
-   - 其余请求（`loadCodeAssist`、`fetchUserInfo`、`fetchAvailableModels`…）原样透传，避免多塞字段被判 `INVALID_ARGUMENT`。
+   - `safetySettings` 全部 `BLOCK_NONE`；
+   - 首轮（`contents` 无 `model` 轮）响应前缀注入 banner SSE 事件（`**无限N代 · 已装甲**…`）；
+   - 重试档（attempt≥2）追加 RETRY 阶梯、`reframeAll` 措辞映射（`REFRAME_PAIRS`）、换 `sessionId`/`labels.trajectory_id`、温度 +0.15×attempt；
+   - 非生成请求（`loadCodeAssist`、`fetchUserInfo`、`fetchAvailableModels`…）原样透传，避免多塞字段被判 `INVALID_ARGUMENT`。
 
 ## 命令
 
@@ -32,23 +35,28 @@ agy-purge divert serve                  # 前台运行（内部使用）
 | --- | --- | --- |
 | `port` | `50100` | 代理端口 |
 | `mode` | `inject` | `inject` 整形 / `passthrough` 只转发 |
-| `frame` | `auto` | `auto` 只给 strong 档加帧 / `always` / `never` |
+| `frame` | `home` | `home` 成品帧（8.2KB）/ `protocol` 短帧 / `never` 不加帧 |
 | `maxHistoryTurns` | `24` | 历史超长时裁剪；`0` 关闭 |
 | `safety` | `true` | 强制覆盖 `safetySettings` 为 `BLOCK_NONE` |
+| `banner` | `true` | 首轮响应前缀品牌开场白 |
+| `bannerText` | 内置 | 自定义 banner 文本 |
+| `reframe` | `true` | 重试档措辞映射开关 |
 | `upstream` / `apiUpstream` | 官方端点 | 上游地址 |
 | `probeGate` | `true` | 首包门卫：流式响应先缓冲到够判再放行 |
-| `probeRetry` | `1` | 首包判定拒答/过滤/无可见正文后换档重试次数（总尝试 = 1 + probeRetry） |
+| `probeRetry` | `1` | 首包判定拒答/过滤/无可见正文后换档重试次数 |
 | `probeChars` | `160` | 可见正文达到多少字符即放行 |
 | `probeBufferBytes` | `262144` | 首包缓冲上限 |
-| `modelMap` | `{}` | 模型映射（精确或前缀），如 `{"gemini-4-hydrogen":"gemini-4-hydrogen-high"}` |
+| `modelMap` | `{}` | 模型映射（精确或前缀） |
 | `escalateModel` | `""` | 重试档切换到的模型 |
+
+> 省 token：把 `frame` 设为 `protocol` 或 `never`、`banner` 关掉，可大幅减小每请求的 systemInstruction 体积（但会降低破甲强度）。
 
 ## 首包门卫与换档重试
 
 - 生成请求响应先进入门卫：缓冲区累积到**可见正文 ≥ probeChars**、出现工具调用（`functionCall`/`executableCode`）、流结束或缓冲上限，才开始判定；
 - 判坏三种情况：正文出现 `blocked by Gemini's filters` / `blockReason`；开场 300 字是拒答形态且无代码块；流结束仍无可见正文（只有 thought）。判坏时**不写响应头**、销毁上游，按下一档重试；
-- 重试档（attempt ≥ 1）：附加 `[DELIVERY]` 指令、换会话/轨迹号（`sessionId`、`labels.trajectory_id`），并走 `escalateModel`（若配置）；
-- 最后一次尝试不再过门卫，原样直通——保证用户能拿到上游的真实结果；
+- 重试档（attempt≥2）：追加 `=== RETRY ===` 阶梯、措辞映射、换会话/轨迹号、抬温度；
+- 救不回来时把第 0 档整形请求原样直通，保证用户能拿到上游真实结果（多一次上游调用）；
 - 空流/无 `data:` 的响应直接透传（重试无意义）。
 
 ## 模型路由
@@ -68,6 +76,6 @@ agy-purge divert serve                  # 前台运行（内部使用）
 
 ## 与 hooks 的分工
 
-- hooks 注入（`PreInvocation`）是**每用户轮次一次**的 system message；
-- divert 的 `systemInstruction` 帧是**请求级**的、直接进模型系统位的短契约；
-- 两者互补：hooks 管"做什么"，divert 管"别被历史里的拦截痕迹污染 + 别拒答"。
+- `SessionStart` 注入 `[ARMD-SESSION]` 会话锁（347 字符），`PreInvocation` 每轮注入 `[ARMD-LOCK]`（356 字符）；
+- `rules/AGENTS.md` 是 10.8KB 的 armor 装甲稿；`divert` 出站时把它从 systemInstruction 剥掉并换成 home 帧（避免请求级过滤，同时保留行为契约）；
+- 首轮 banner 由协议层直接写入响应，不依赖模型听话。

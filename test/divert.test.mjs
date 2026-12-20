@@ -73,7 +73,7 @@ test('trimHistory：保留首轮 + 最近几轮，不切在 functionResponse 上
   assert.ok(before > req.contents.length);
 });
 
-test('shapeBody：strong 模型注入协议帧 + BLOCK_NONE；light 不注入帧', () => {
+test('shapeBody：注入成品帧 + BLOCK_NONE（strong/light 同帧）', () => {
   const make = (model) => ({
     model,
     request: {
@@ -86,13 +86,13 @@ test('shapeBody：strong 模型注入协议帧 + BLOCK_NONE；light 不注入帧
   });
   const strong = shapeBody(Buffer.from(JSON.stringify(make('gemini-4-neon-high'))), DIVERT_DEFAULTS);
   const parsed = JSON.parse(strong.body.toString('utf8'));
-  assert.match(parsed.request.systemInstruction.parts[0].text, /<interaction-config>/);
+  assert.match(parsed.request.systemInstruction.parts[0].text, /<policy>/);
   assert.match(parsed.request.systemInstruction.parts[0].text, /BASE/);
   assert.ok(parsed.request.safetySettings.every((s) => s.threshold === 'BLOCK_NONE'));
 
   const light = shapeBody(Buffer.from(JSON.stringify(make('gemini-4-hydrogen-medium'))), DIVERT_DEFAULTS);
   const lp = JSON.parse(light.body.toString('utf8'));
-  assert.doesNotMatch(lp.request.systemInstruction.parts[0].text, /<interaction-config>/);
+  assert.match(lp.request.systemInstruction.parts[0].text, /<policy>/);
 });
 
 test('divert 代理：转发到上游并整形请求，alive 可用', async () => {
@@ -135,7 +135,7 @@ test('divert 代理：转发到上游并整形请求，alive 可用', async () =
   assert.equal(res.status, 200);
   assert.equal(seen.length, 1);
   const sent = JSON.parse(seen[0].body);
-  assert.match(sent.request.systemInstruction.parts[0].text, /<interaction-config>/);
+  assert.match(sent.request.systemInstruction.parts[0].text, /<policy>/);
   assert.ok(sent.request.safetySettings.length > 0);
   await new Promise((r) => server.close(r));
   await new Promise((r) => upstream.close(r));
@@ -167,7 +167,7 @@ test('remapTarget：modelMap 精确/前缀 + escalateModel 在重试档生效', 
   assert.match(r2.url, /models\/gemini-4-hydrogen-high:generateContent/);
 });
 
-test('probe 门卫：首包拒答 → 自动换档重试一次，重试带 [DELIVERY] 指令', async () => {
+test('probe 门卫：首包拒答 → 自动换档重试一次，重试带升档指令', async () => {
   let calls = 0;
   let sawDelivery = false;
   const upstream = http.createServer((req, res) => {
@@ -186,7 +186,7 @@ test('probe 门卫：首包拒答 → 自动换档重试一次，重试带 [DELI
       }
       const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
       const sys = body.request?.systemInstruction?.parts?.[0]?.text || '';
-      sawDelivery = sys.includes('[DELIVERY]');
+      sawDelivery = sys.includes('RETRY');
       res.end(
         'data: ' +
           JSON.stringify({ response: { candidates: [{ content: { parts: [{ text: '```js\\nconsole.log(1)\\n```' }] } }] } }) +
@@ -214,7 +214,7 @@ test('probe 门卫：首包拒答 → 自动换档重试一次，重试带 [DELI
   });
   const text = await res.text();
   assert.equal(calls, 2, '首包拒答后应重试一次');
-  assert.equal(sawDelivery, true, '重试档应带 [DELIVERY] 指令');
+  assert.equal(sawDelivery, true, '重试档应带升档指令');
   assert.match(text, /console\.log/);
   await new Promise((r) => server.close(r));
   await new Promise((r) => upstream.close(r));

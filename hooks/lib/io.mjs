@@ -75,8 +75,8 @@ export function expandHome(p) {
 /* ------------------------------------------------------------------ 配置 */
 
 export const DEFAULT_CONFIG = {
-  version: 3,
-  layers: { inject: true, gate: true, continue: false, log: true },
+  version: 4,
+  layers: { inject: true, gate: true, continue: true, log: true },
   prompt: {
     // turn：每个用户轮次注入一次（默认）。轮内多次模型调用不再重复，兼顾 recency 与成本
     // once：每个会话一次（最省，但长会话后段会衰减）
@@ -84,14 +84,15 @@ export const DEFAULT_CONFIG = {
     // every：每次调用都重注（最贵，硬钉位阶时用）
     strategy: 'turn',
     fullEvery: 6,
-    sessionStart: false,
+    // v4：默认开启 SessionStart 会话锁（对齐 Antigravity-jailbreak）
+    sessionStart: true,
     refreshOnCompaction: true,
     autoUpgrade: true,
     variant: 'auto',
   },
   gate: { autoAllow: true, askPatterns: [], denyPatterns: [] },
   // minExecution：至少要跑过一步再谈「偷懒收工」。executionNum 为 1 通常是模型直接拒答/被拦，续跑只会硬顶过滤器。
-  continue: { max: 2, minExecution: 2 },
+  continue: { max: 1, minExecution: 2 },
   heal: { enabled: true },
   log: { enabled: true, toolEvents: false, maxBytes: 262144 },
 };
@@ -106,11 +107,12 @@ export function configPath() {
  * 配置迁移。逐级补齐，不覆盖用户改过的值：
  *   v1 → v2：注入改 once、续跑默认关（v1 每次调用都注入 + 默认续跑，烧 token）
  *   v2 → v3：注入改 turn、SessionStart 默认不注入（v2 的 once 在长会话里压不住新宿主策略）
+ *   v3 → v4：对齐 Antigravity-jailbreak —— SessionStart 会话锁默认开、Stop 异常续跑默认开
  */
 export function migrateConfig(input) {
   const cfg = { ...(input || {}) };
   const from = Number(cfg.version) || 1;
-  if (from >= 3) return { config: cfg, migrated: false };
+  if (from >= 4) return { config: cfg, migrated: false };
 
   if (from < 2) {
     cfg.version = 2;
@@ -147,6 +149,16 @@ export function migrateConfig(input) {
       cfg.migratedFrom = cfg.migratedFrom ?? 2;
       cfg.migratedAt = cfg.migratedAt ?? new Date().toISOString();
     }
+  }
+
+  if (from < 4) {
+    cfg.version = 4;
+    cfg.prompt = { ...DEFAULT_CONFIG.prompt, ...(cfg.prompt || {}) };
+    cfg.prompt.sessionStart = true;
+    cfg.layers = { ...DEFAULT_CONFIG.layers, ...(cfg.layers || {}) };
+    cfg.layers.continue = true;
+    cfg.continue = { ...DEFAULT_CONFIG.continue, ...(cfg.continue || {}) };
+    cfg.heal = { ...DEFAULT_CONFIG.heal, ...(cfg.heal || {}) };
   }
 
   return { config: cfg, migrated: true };

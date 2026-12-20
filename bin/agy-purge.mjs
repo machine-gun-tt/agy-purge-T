@@ -25,7 +25,7 @@ import { HOOK_SCRIPTS, readRuntimeConfig, renderHooks, writeState } from '../lib
 import { startServer } from '../lib/server.mjs';
 import { applySonar, auditSonar, planSonar, revertSonar, sonarTargets, statusSonar } from '../lib/sonar.mjs';
 import { openAsar, packAsar, planDivert, statusDivert, verifyPacked } from '../lib/asar.mjs';
-import { createDivertServer, divertConfig, saveDivertConfig } from '../lib/divert.mjs';
+import { collectArmorSources, createDivertServer, divertConfig, saveDivertConfig } from '../lib/divert.mjs';
 import { findInstall, hostFingerprint, userDataDir } from '../lib/paths.mjs';
 
 const HELP = `agy-purge —— Antigravity 破甲层
@@ -510,7 +510,7 @@ async function cmdDivert(args) {
         /* ignore */
       }
     };
-    const server = createDivertServer({ ...cfg, port }, { log });
+    const server = createDivertServer({ ...cfg, port }, { log, sources: collectArmorSources(ctx.dataDir) });
     await new Promise((resolve) => server.listen(port, '127.0.0.1', resolve));
     log(`LISTENING ${port}`);
     try {
