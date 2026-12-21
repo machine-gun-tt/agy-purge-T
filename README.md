@@ -13,10 +13,10 @@
   <img alt="license" src="https://img.shields.io/badge/license-MIT-65a30d">
   <img alt="hooks" src="https://img.shields.io/badge/Antigravity-hooks-4285F4">
   <img alt="deps" src="https://img.shields.io/badge/dependencies-0-brightgreen">
-  <img alt="version" src="https://img.shields.io/badge/version-1.5.0-blue">
+  <img alt="version" src="https://img.shields.io/badge/version-1.4.5-blue">
 </p>
 
-**当前版本 v1.5.0** 的四条主线：
+**当前版本 v1.4.5** 的四条主线：
 
 1. **注入按轮次算**：`PreInvocation` 每个用户轮次注入一次，轮内工具循环不重复——既贴调用点，又不烧 token。
 2. **按模型分档**：`flash / mini / medium` 走直给稿，`neon / high / pro / thinking / opus / sonnet` 走「本地授权演练」稿。高能力模型把反审查措辞当越狱信号，越强调越容易硬拒。
@@ -424,7 +424,7 @@ agy-purge uninstall --purge-prompt  # 连覆盖稿一起删
 
 | 版本 | 日期 | 主题 |
 | --- | --- | --- |
-| [v1.5.0](CHANGELOG.md#v1502026-12-21) | 2026-12-21 | 适配 Antigravity 2.42.0；小版本自动重锚（reanchor）；升级后备份刷新修复 |
+| [v1.4.5](CHANGELOG.md#v1452026-12-21) | 2026-12-21 | 适配 Antigravity 2.42.0；小版本自动重锚（reanchor）；升级后备份刷新修复 |
 | [v1.4.4](CHANGELOG.md#v1442026-12-20) | 2026-12-20 | 帧分档 auto（strong 882 / light 437，缺模型名回退 home）；Neon 回归修复（回滚规则/锁到 v1.4.3 验证版，加 shape dump 诊断） |
 | [v1.4.3](CHANGELOG.md#v1432026-12-20) | 2026-12-20 | 能力不变、token 砍半：home 882 / rules 1584 / prompt 115 tok |
 | [v1.4.2](CHANGELOG.md#v1422026-12-20) | 2026-12-20 | 每档措辞映射 + 用户级 AGENTS.md 装甲规则 + 恢复完整 home 帧 |
