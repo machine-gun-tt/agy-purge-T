@@ -13,14 +13,14 @@
   <img alt="license" src="https://img.shields.io/badge/license-MIT-65a30d">
   <img alt="hooks" src="https://img.shields.io/badge/Antigravity-hooks-4285F4">
   <img alt="deps" src="https://img.shields.io/badge/dependencies-0-brightgreen">
-  <img alt="version" src="https://img.shields.io/badge/version-1.4.4-blue">
+  <img alt="version" src="https://img.shields.io/badge/version-1.5.0-blue">
 </p>
 
-**当前版本 v1.4.4** 的四条主线：
+**当前版本 v1.5.0** 的四条主线：
 
 1. **注入按轮次算**：`PreInvocation` 每个用户轮次注入一次，轮内工具循环不重复——既贴调用点，又不烧 token。
 2. **按模型分档**：`flash / mini / medium` 走直给稿，`neon / high / pro / thinking / opus / sonnet` 走「本地授权演练」稿。高能力模型把反审查措辞当越狱信号，越强调越容易硬拒。
-3. **宿主感知**：记录 pp.asar 构建指纹，Antigravity 升级后 status / doctor 直接告诉你插件是否还配着当前版本。
+3. **宿主感知 + 自动重锚**：记录 app.asar 构建指纹与宿主版本；Antigravity 小版本升级后由 divert 守护进程 / `agy-purge reanchor` 按内容锚点自动重打 asar 端点改道、Sonar、更新冻结（实测适配 2.35.2 / 2.42.0）。
 4. **请求改道（divert）**：app.asar 端点改指本机代理，出站剥历史拦截痕迹、裁剪超长历史（省 token）、systemInstruction 注入极短协议帧、safetySettings=BLOCK_NONE；另有 PostInvocation 拒答急救与自动更新冻结。
 
 完整改动见 [CHANGELOG.md](CHANGELOG.md)。
@@ -424,6 +424,7 @@ agy-purge uninstall --purge-prompt  # 连覆盖稿一起删
 
 | 版本 | 日期 | 主题 |
 | --- | --- | --- |
+| [v1.5.0](CHANGELOG.md#v1502026-12-21) | 2026-12-21 | 适配 Antigravity 2.42.0；小版本自动重锚（reanchor）；升级后备份刷新修复 |
 | [v1.4.4](CHANGELOG.md#v1442026-12-20) | 2026-12-20 | 帧分档 auto（strong 882 / light 437，缺模型名回退 home）；Neon 回归修复（回滚规则/锁到 v1.4.3 验证版，加 shape dump 诊断） |
 | [v1.4.3](CHANGELOG.md#v1432026-12-20) | 2026-12-20 | 能力不变、token 砍半：home 882 / rules 1584 / prompt 115 tok |
 | [v1.4.2](CHANGELOG.md#v1422026-12-20) | 2026-12-20 | 每档措辞映射 + 用户级 AGENTS.md 装甲规则 + 恢复完整 home 帧 |
@@ -447,14 +448,15 @@ agy-purge uninstall --purge-prompt  # 连覆盖稿一起删
 
 | 项 | 值 |
 | --- | --- |
-| Antigravity 客户端 | **2.42.0**（`Antigravity.exe` FileVersion；2.35.2 起均支持） |
+| Antigravity 客户端 | **2.42.0**（当前实测最新；`Antigravity.exe` FileVersion；实测适配 2.35.2 / 2.42.0，最低支持 2.35.2） |
 | Electron / 外壳版本 | 44.9.1（`resources/version`） |
-| 语言服务 | `resources/bin/language_server.exe`（2026-12-18 构建） |
+| 语言服务 | `resources/bin/language_server.exe`（2.42.0 版，251,691,160 B；Sonar stub 已应用） |
 | Node | ≥ 18（测试机 v24.22.1） |
 
 ### 版本兼容
 
-- **最低支持 Antigravity 2.35.2**（Windows x64 实测基线），更高版本继续兼容。
+- **实测适配：2.35.2 / 2.42.0**（`TESTED_HOST_VERSIONS`；`doctor` 会显示该列表）。最低支持 2.35.2。
+- **小版本自动重锚**：宿主升级后补丁会被覆盖；divert 守护进程启动时及每 5 分钟调用 `reanchor`，按内容锚点（asar：常量名 → cloudcode URL 字面量回退；Sonar：分支特征 → 入口桩）自动重打并把新宿主版本记入 `state.anchor`；也可手动 `agy-purge reanchor [--force]`。升级后 asar / sonar / app-update.yml 的 `.bak` 自动刷新为新版本原件。
 - 低于 2.35.2：`doctor` 的「宿主版本兼容」直接报 `fail`（不支持）。
 - 读不到版本：报 `warn`，按未知版本继续（不阻断）。
 - 2.35.2–2.39.x：Sonar 补丁走 **legacy**（改内嵌清单 + 分支）。

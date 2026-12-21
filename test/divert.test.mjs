@@ -245,3 +245,68 @@ test('usage scanner：从 SSE usageMetadata 提取 cachedContentTokenCount 并�
   assert.match(line, /cached=800/);
   assert.match(line, /hit=80%/);
 });
+
+
+/** 用任意模块文本造一个最小合法 asar。 */
+function buildAsarWith(modText) {
+  const pkg = Buffer.from('{"name":"demo","version":"2.42.0"}');
+  const mod = Buffer.from(modText);
+  const tree = {
+    files: {
+      'package.json': { size: pkg.length, offset: '0' },
+      dist: { files: { 'languageServer.js': { size: mod.length, offset: String(pkg.length) } } },
+    },
+  };
+  const json = JSON.stringify(tree);
+  const jsonLen = Buffer.byteLength(json);
+  const payloadAligned = align4(4 + jsonLen);
+  const headerTotal = payloadAligned + 4;
+  const dataStart = 8 + headerTotal;
+  const out = Buffer.alloc(dataStart + pkg.length + mod.length, 0);
+  out.writeUInt32LE(4, 0);
+  out.writeUInt32LE(headerTotal, 4);
+  out.writeUInt32LE(payloadAligned, 8);
+  out.writeUInt32LE(jsonLen, 12);
+  out.write(json, 16, 'utf8');
+  pkg.copy(out, dataStart);
+  mod.copy(out, dataStart + pkg.length);
+  return out;
+}
+
+test('asar 锚点回退：常量名缺失时按 cloudcode URL 字面量定位（未来小版本重锚）', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-asar-url-'));
+  const file = path.join(dir, 'app.asar');
+  const mod =
+    "const U='https://daily-cloudcode-pa.googleapis.com';\n" +
+    "const A='https://generativelanguage.googleapis.com';\n";
+  fs.writeFileSync(file, buildAsarWith(mod));
+  const plan = planDivert(file, 50100);
+  assert.equal(plan.ok, true, plan.why);
+  assert.equal(plan.via, 'url');
+  const next = plan.override.toString('utf8');
+  assert.ok(next.includes('127.0.0.1:50100'));
+  assert.ok(next.includes('https://generativelanguage.googleapis.com'), 'url 回退只改 cloudcode，不误伤其它端点');
+});
+
+test('reanchor ensureDivert：宿主升级后自动重锚并刷新 asar 备份', async () => {
+  const { ensureDivert } = await import('../lib/reanchor.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-reanchor-'));
+  const file = path.join(dir, 'app.asar');
+  const modV1 =
+    "exports.LS_CLOUD_CODE_ENDPOINT = 'https://daily-cloudcode-pa.googleapis.com';\n" +
+    "exports.LS_API_SERVER_URL = 'https://generativelanguage.googleapis.com';\n" +
+    'function baseLsArgs(){ return ["--cloud_code_endpoint", exports.LS_CLOUD_CODE_ENDPOINT]; }\n';
+  const modV2 = modV1 + '// v2 marker\n';
+  fs.writeFileSync(file, buildAsarWith(modV1));
+  const host = { root: dir, asar: file };
+  const r1 = ensureDivert(host, 50100);
+  assert.equal(r1.ok, true, r1.note);
+  assert.equal(r1.changed, true);
+  assert.equal(statusDivert(file).local, true);
+  fs.writeFileSync(file, buildAsarWith(modV2));
+  const r2 = ensureDivert(host, 50100);
+  assert.equal(r2.ok, true, r2.note);
+  assert.equal(r2.changed, true);
+  assert.deepEqual(fs.readFileSync(file + '.agypurge-asar.bak'), buildAsarWith(modV2), '备份刷新为升级后的原件');
+  assert.equal(statusDivert(file).local, true);
+});

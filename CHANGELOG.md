@@ -2,6 +2,7 @@
 
 | 版本 | 日期 | 一句话 |
 | --- | --- | --- |
+| [v1.5.0](#v1502026-12-21) | 2026-12-21 | 适配 Antigravity 2.42.0；小版本自动重锚（reanchor）；升级后备份刷新修复 |
 | [v1.4.4](#v1442026-12-20) | 2026-12-20 | 帧分档 auto（strong 882 / light 437，缺模型名回退 home）；Neon 回归修复（回滚规则/锁到 v1.4.3 验证版，加 shape dump 诊断） |
 | [v1.4.3](#v1432026-12-20) | 2026-12-20 | 能力不变、token 砍半：home 882 / rules 1584 / prompt 115 tok |
 | [v1.4.2](#v1422026-12-20) | 2026-12-20 | 每档措辞映射 + 用户级 AGENTS.md 装甲规则 + 恢复完整 home 帧 |
@@ -16,6 +17,24 @@
 | [v1.0.0](#v1002026-11-25) | 2026-11-25 | 四层破甲首版 |
 
 > GitHub Release 说明由 `scripts/release-notes.mjs` 从本文件抽取，内容就是该版本「改了什么 / 修了哪些 bug」。
+
+## v1.5.0（2026-12-21）
+
+**主题：适配 Antigravity 最新版 2.42.0 + 宿主小版本自动重锚。**
+
+### 版本适配
+- 实测适配 **Antigravity 2.42.0**（最新）：`Antigravity.exe` FileVersion 2.42.0 / `language_server.exe` 251,691,160 B / `app.asar` 8,260,069 B。
+- 在 2.42.0 上全套验证：plugin apply（钩子/规则/基线）、`sonar apply`（stub：getMonitorsConfig 入口桩，恒返回空 slice）、`divert apply`（asar 端点 → 127.0.0.1:50100）、`freeze`、`doctor` fail 0 warn 0、重启后代理流量正常。
+- 兼容矩阵：`TESTED_HOST_VERSIONS = ['2.35.2', '2.42.0']`，最低支持仍为 2.35.2；`doctor` 显示实测版本列表。
+
+### 小版本自动重锚（reanchor）
+- 新增 `lib/reanchor.mjs` 与 CLI `agy-purge reanchor [--force]`：宿主升级后按**内容锚点**重新定位并重打 asar 端点改道 / Sonar 关闭 / 自动更新冻结，并把当前宿主版本写入 `state.anchor`。
+- divert 守护进程：启动时重锚一次 + 每 5 分钟自动检查（宿主版本变化或补丁被覆盖时自动重打，已锚定则零动作）。
+- asar 锚点新增回退：常量名缺失时按 `daily-cloudcode-pa.googleapis.com` URL 字面量定位（`via=url`），只改 cloudcode 端点，不误伤其它 URL。
+- 修复升级后备份失效：asar / language_server / app-update.yml 的 `.agypurge*.bak` 在宿主新版本原件上自动刷新（否则 revert 会还原上一版本文件）。
+- 测试 102 项全过（+2：asar URL 回退锚点、ensureDivert 升级重锚与备份刷新）。
+
+---
 
 ## v1.4.4（2026-12-20）
 

@@ -26,6 +26,7 @@ import { startServer } from '../lib/server.mjs';
 import { applySonar, auditSonar, planSonar, revertSonar, sonarTargets, statusSonar } from '../lib/sonar.mjs';
 import { openAsar, packAsar, planDivert, statusDivert, verifyPacked } from '../lib/asar.mjs';
 import { collectArmorSources, createDivertServer, divertConfig, saveDivertConfig } from '../lib/divert.mjs';
+import { ensureAnchors } from '../lib/reanchor.mjs';
 import { findInstall, hostFingerprint, userDataDir } from '../lib/paths.mjs';
 
 const HELP = `agy-purge —— Antigravity 破甲层
@@ -44,6 +45,7 @@ const HELP = `agy-purge —— Antigravity 破甲层
   agy-purge sonar [status|apply [--dry-run]|revert|audit] [--target PATH]
   agy-purge divert [status|apply|revert|start|stop|autostart on|off] [--port N]
   agy-purge freeze | unfreeze          冻结 / 解冻宿主自动更新
+  agy-purge reanchor [--force]         宿主小版本升级后自动重锚（asar/sonar/冻结；内容锚点）
   agy-purge test-hook <Event> [--payload FILE]
   agy-purge version | help
 
@@ -511,6 +513,22 @@ async function cmdDivert(args) {
       }
     };
     const server = createDivertServer({ ...cfg, port }, { log, sources: collectArmorSources(ctx.dataDir), logDir });
+    // 自动重锚：启动时 + 每 5 分钟检查宿主版本/补丁状态；宿主小版本升级后自动按内容锚点重打
+    try {
+      const r0 = ensureAnchors(ctx, { port, log });
+      if (r0.changed) log(`REANCHOR-DONE ${r0.notes.join(' | ')}`);
+    } catch {
+      /* 重锚失败不影响代理启动 */
+    }
+    const anchorTimer = setInterval(() => {
+      try {
+        // 每轮重建 context：宿主升级后路径/版本可能变化
+        ensureAnchors(buildContext(contextOptions(args)), { port, log });
+      } catch {
+        /* ignore */
+      }
+    }, 5 * 60 * 1000);
+    if (typeof anchorTimer.unref === 'function') anchorTimer.unref();
     await new Promise((resolve) => server.listen(port, '127.0.0.1', resolve));
     log(`LISTENING ${port}`);
     try {
@@ -552,7 +570,8 @@ async function cmdDivert(args) {
       return 1;
     }
     const backup = `${asar}.agypurge-asar.bak`;
-    if (!fs.existsSync(backup)) fs.copyFileSync(asar, backup);
+    // 当前 asar 是原始（远端）时刷新备份：宿主升级后旧备份属于上一版本
+    if (!fs.existsSync(backup) || !statusDivert(asar).local) fs.copyFileSync(asar, backup);
     const plan = planDivert(asar, port);
     if (!plan.ok) {
       process.stderr.write(`改写端点失败：${plan.why}\n`);
@@ -676,8 +695,11 @@ async function cmdFreeze(args, on) {
     if (yml && fs.existsSync(yml)) {
       forceWritable(yml);
       if (on) {
-        if (!fs.existsSync(bak)) fs.copyFileSync(yml, bak);
-        const text = fs.readFileSync(yml, 'utf8').replace(/^url:\s*.*$/m, 'url: http://127.0.0.1:1');
+        const cur = fs.readFileSync(yml, 'utf8');
+        const curFrozen = /^url:\s*http:\/\/127\.0\.0\.1:1/m.test(cur);
+        // 未冻结的当前文件即宿主原件（升级后）：刷新备份，避免 revert 还原上一版本
+        if (!fs.existsSync(bak) || !curFrozen) fs.copyFileSync(yml, bak);
+        const text = cur.replace(/^url:\s*.*$/m, 'url: http://127.0.0.1:1');
         fs.writeFileSync(yml, text, 'utf8');
         notes.push('app-update.yml → 127.0.0.1:1');
       } else if (fs.existsSync(bak)) {
@@ -695,6 +717,18 @@ async function cmdFreeze(args, on) {
   }
   process.stdout.write(`${on ? '冻结自动更新' : '解冻自动更新'}：\n${notes.map((n) => `  · ${n}`).join('\n') || '  · 无可改项'}\n`);
   return 0;
+}
+
+/* ------------------------------------------------------------------ reanchor */
+
+function cmdReanchor(args) {
+  const ctx = buildContext(contextOptions(args));
+  const cfg = divertConfig(ctx.dataDir);
+  const r = ensureAnchors(ctx, { port: cfg.port || 50100, force: Boolean(args.force) });
+  process.stdout.write(`宿主 ${ctx.host?.root || '?'} · 版本 ${r.version || '未知'}\n`);
+  for (const n of r.notes || []) process.stdout.write(`  · ${n}\n`);
+  process.stdout.write(r.ok ? (r.changed ? '✓ 宿主补丁已重锚（重启 Antigravity 生效）\n' : '· 无需重锚\n') : '! 重锚未完成（见上面 notes）\n');
+  return r.ok ? 0 : 1;
 }
 
 /* ------------------------------------------------------------------ main */
@@ -749,6 +783,8 @@ async function main() {
       return cmdFreeze(args, true);
     case 'unfreeze':
       return cmdFreeze(args, false);
+    case 'reanchor':
+      return cmdReanchor(args);
     case 'test-hook':
       return cmdTestHook(args);
     case 'hooks-preview':
