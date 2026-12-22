@@ -55,5 +55,15 @@
         ]
       }
     ]
+  },
+  "agy-purge-heal": {
+    "enabled": true,
+    "PostInvocation": [
+      {
+        "type": "command",
+        "command": "node ./hooks/post-invocation.mjs",
+        "timeout": 5
+      }
+    ]
   }
 }

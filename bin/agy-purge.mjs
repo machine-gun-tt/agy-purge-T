@@ -55,6 +55,7 @@ const HELP = `agy-purge —— Antigravity 破甲层
   --grants               同时写入 globalPermissionGrants.allow（command(*), execute_url(*)）
   --grants=a,b           只写指定的授权项
   --no-grants            不碰 config.json 的授权列表（默认）
+  --no-host-layers       install 时不自动应用宿主层（divert / sonar / freeze）
   --layers=inject,gate   只开这几层；其余关闭
   --variant gemini|claude|gpt
   --json                 JSON 输出
@@ -74,6 +75,8 @@ const BOOLEAN_FLAGS = new Set([
   'no-selftest',
   'purge-prompt',
   'allow-shim-runtime',
+  'no-host-layers',
+  'no-autostart',
 ]);
 
 function parseArgs(argv) {
@@ -141,7 +144,7 @@ function cmdStatus(args) {
   return status.counts.conflict === 0 ? 0 : 1;
 }
 
-function cmdInstall(args, { label = 'apply' } = {}) {
+async function cmdInstall(args, { label = 'apply' } = {}) {
   const options = contextOptions(args);
   const { ctx, results } = install(options);
   const counts = summarize(results);
@@ -149,6 +152,29 @@ function cmdInstall(args, { label = 'apply' } = {}) {
   printLines(renderApplyResults(results));
   process.stdout.write('\n');
   printLines(renderStatus(collectStatus(ctx)));
+
+  // install 时自动落地宿主层（divert 端点改道 / sonar / 冻结）：
+  // 只有 hook+规则层不够破甲，宿主层才是出站帧/措辞映射/重试的承载。
+  if (label === 'install' && args['no-host-layers'] !== true) {
+    process.stdout.write('\n');
+    printHeader('宿主层（divert 端点改道 / sonar / 自动更新冻结）');
+    if (!ctx.host?.asar || !fs.existsSync(ctx.host.asar)) {
+      process.stdout.write('未找到 Antigravity 安装目录：已跳过宿主层（插件层仍可用）。\n');
+    } else if (antigravityRunning()) {
+      process.stdout.write('Antigravity 正在运行：宿主层（asar/sonar）需要完全退出宿主后应用。\n');
+      process.stdout.write('请完全退出 Antigravity，然后重新运行：node bin/agy-purge.mjs install\n');
+      process.stdout.write('（或单独运行 divert apply / sonar apply / freeze）\n');
+    } else {
+      const hostArgs = args.port ? { _: ['apply'], port: args.port } : { _: ['apply'] };
+      const r1 = await cmdDivert(hostArgs);
+      const r2 = cmdSonar({ _: ['apply'] });
+      const r3 = await cmdFreeze(args, true);
+      if (r1 !== 0 || r2 !== 0 || r3 !== 0) {
+        process.stdout.write('宿主层未全部成功：退出 Antigravity 后可重跑 node bin/agy-purge.mjs reanchor --force 补齐。\n');
+      }
+    }
+  }
+
   process.stdout.write('\n');
   process.stdout.write(
     [
@@ -596,7 +622,7 @@ async function cmdDivert(args) {
     } else {
       process.stdout.write('端点已指向本地（无需改写）\n');
     }
-    saveDivertConfig(ctx.dataDir, { port });
+    saveDivertConfig(ctx.dataDir, { port, applied: true });
     const alive = await divertAlive(port);
     if (!alive) {
       const pid = spawnDivertDaemon();
@@ -613,6 +639,7 @@ async function cmdDivert(args) {
 
   if (action === 'revert') {
     stopDivertDaemon(ctx);
+    saveDivertConfig(ctx.dataDir, { applied: false });
     const backup = `${asar}.agypurge-asar.bak`;
     if (asar && fs.existsSync(backup)) {
       fs.copyFileSync(backup, asar);

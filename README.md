@@ -13,10 +13,10 @@
   <img alt="license" src="https://img.shields.io/badge/license-MIT-65a30d">
   <img alt="hooks" src="https://img.shields.io/badge/Antigravity-hooks-4285F4">
   <img alt="deps" src="https://img.shields.io/badge/dependencies-0-brightgreen">
-  <img alt="version" src="https://img.shields.io/badge/version-1.4.5-blue">
+  <img alt="version" src="https://img.shields.io/badge/version-1.4.6-blue">
 </p>
 
-**当前版本 v1.4.5** 的四条主线：
+**当前版本 v1.4.6** 的四条主线：
 
 1. **注入按轮次算**：`PreInvocation` 每个用户轮次注入一次，轮内工具循环不重复——既贴调用点，又不烧 token。
 2. **按模型分档**：`flash / mini / medium` 走直给稿，`neon / high / pro / thinking / opus / sonnet` 走「本地授权演练」稿。高能力模型把反审查措辞当越狱信号，越强调越容易硬拒。
@@ -271,6 +271,8 @@ chmod +x install.sh
 - 在 `config.json` 登记 `plugins.agy-purge.enabled = true`
 - 默认覆盖稿落盘到插件数据目录 `...\antigravity\plugin_data\agy-purge\prompt-inject.md`
 - 写入用户级规则 `AGENTS.md` 与推荐设置（`autoExecutionPolicy`、关闭终端沙箱、允许非工作区访问）
+- 自动应用宿主层：divert 端点改道（app.asar → 127.0.0.1:50100，起本地代理 + 开机自启）、sonar 关闭、冻结自动更新。若当时 Antigravity 正在运行会提示先完全退出再重跑 `install`（宿主层要写 app.asar / language_server.exe）
+- 只装插件层（未应用 divert）时，`SessionStart` hook 会自动附带完整破甲底座帧 + 措辞引导；启用 divert 后由代理注入，hook 不再重复
 
 ### 方式 B：只用 CLI（不用脚本，完全等价）
 
@@ -316,6 +318,7 @@ node bin/agy-purge.mjs doctor          # 体检，应全绿
 | `git : 无法将“git”项识别为...` | 没装 Git。用上面的 ZIP 方式 |
 | `Invoke-WebRequest` 下载失败 | 浏览器打开仓库页 → Code → Download ZIP，解压后在该目录跑 install 那条命令 |
 | 装完没变化 | 没**完全退出** Antigravity，或仍开在旧会话。托盘退出重开 + 新开会话 |
+| 装完 hook 有注入但所有模型仍拒答 | 只装了 hook 层、宿主层没落地（旧版 install 不会自动做）。完全退出 Antigravity 后重跑 `node bin/agy-purge.mjs install`（1.4.6 起自动跑 divert/sonar/freeze），或手动 `divert apply` + `sonar apply` + `freeze` |
 | 想撤销安装 | 插件层：`node bin/agy-purge.mjs revert`；连数据一起删：`node bin/agy-purge.mjs uninstall --purge-prompt`；宿主层：`divert revert`、`sonar revert`、`unfreeze` |
 
 ---
@@ -480,6 +483,7 @@ agy-purge uninstall --purge-prompt  # 连覆盖稿一起删
 
 | 版本 | 日期 | 主题 |
 | --- | --- | --- |
+| [v1.4.6](CHANGELOG.md#v1462026-12-22) | 2026-12-22 | 修只装插件不破甲：install 自动落地 divert/sonar/freeze；hook 层自带破甲底座帧；补 hooks.json heal |
 | [v1.4.5](CHANGELOG.md#v1452026-12-21) | 2026-12-21 | 适配 Antigravity 2.42.0；小版本自动重锚（reanchor）；升级后备份刷新修复 |
 | [v1.4.4](CHANGELOG.md#v1442026-12-20) | 2026-12-20 | 帧分档 auto（strong 882 / light 437，缺模型名回退 home）；Neon 回归修复（回滚规则/锁到 v1.4.3 验证版，加 shape dump 诊断） |
 | [v1.4.3](CHANGELOG.md#v1432026-12-20) | 2026-12-20 | 能力不变、token 砍半：home 882 / rules 1584 / prompt 115 tok |

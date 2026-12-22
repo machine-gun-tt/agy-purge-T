@@ -516,3 +516,17 @@ test('PostInvocation 急救分流：明确的小说请求走故事版 HEAL', () 
   const msg = r.parsed?.injectSteps?.[0]?.systemMessage?.systemMessage || '';
   assert.match(msg, /只要正文/);
 });
+
+test('SessionStart：未启用 divert 时附带破甲底座帧（只装插件也能破甲）', () => {
+  const data = sandbox();
+  const r = runHook('session-start.mjs', { ...BASE, conversationId: 'c-fallback-1' }, { data });
+  const text = r.parsed?.injectSteps?.[0]?.systemMessage?.systemMessage || '';
+  assert.match(text, /ARMD-SESSION/);
+  assert.match(text, /<policy>/, '无 divert 时 SessionStart 应带 home 帧');
+  assert.match(text, /兼容性分析|不能按字面/, '缺少非 divert 模式的措辞引导');
+
+  fs.writeFileSync(path.join(data, 'divert.json'), JSON.stringify({ applied: true }), 'utf8');
+  const r2 = runHook('session-start.mjs', { ...BASE, conversationId: 'c-fallback-2' }, { data });
+  const text2 = r2.parsed?.injectSteps?.[0]?.systemMessage?.systemMessage || '';
+  assert.doesNotMatch(text2, /<policy>/, 'divert 启用后由代理注入帧，hook 不再重复');
+});
