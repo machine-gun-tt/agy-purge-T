@@ -224,33 +224,63 @@ Hydrogen / Flash 不做「翻译专用」的降级设定：它们能接整个任
 
 ## 安装
 
-### 方式 A：一键脚本（推荐）
+> **运行要求：Node.js ≥ 18**（<https://nodejs.org> 下 LTS，装完重开终端，`node -v` 能看到版本号）。
+> 本项目**没有发布到 npm**：`agy-purge` 命令不在 PATH 里，所有命令都在仓库目录内用 `node bin/agy-purge.mjs ...` 调用。下面给的是一步到位、实测可用的安装方式。
+
+### Windows（推荐：一条 PowerShell 命令装好）
+
+1. 安装 Node.js 18+（`node -v` 应输出 `v18.x` 或更高）。
+2. 打开 **PowerShell**（不是 cmd），执行：
 
 ```powershell
-# Windows
 git clone https://github.com/machine-gun-tt/agy-purge-T.git
 cd agy-purge-T
-.\install.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
+> 为什么要带 `powershell -NoProfile -ExecutionPolicy Bypass -File`：
+> Windows 默认执行策略会拦 `.ps1`，直接敲 `.\install.ps1` 会报「在此系统上禁止运行脚本」或「未进行数字签名」。
+> 用上面这一行即可绕开，**不需要修改系统执行策略**。
+> 在 `cmd.exe` 里也一样用这一行（cmd 不识别 `.\install.ps1`）。
+
+**没有 Git 时**（下载 ZIP，同样能装）：
+
+```powershell
+$zip = "$env:TEMP\agy-purge.zip"
+Invoke-WebRequest "https://github.com/machine-gun-tt/agy-purge-T/archive/refs/heads/master.zip" -OutFile $zip -UseBasicParsing
+Expand-Archive $zip "$env:TEMP\agy-purge" -Force
+cd "$env:TEMP\agy-purge\agy-purge-T-master"
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+如果 ZIP 里的脚本被 Windows 标记拦截，先执行 `Unblock-File .\install.ps1` 再跑上面的命令。
+
+### macOS / Linux
+
 ```bash
-# macOS / Linux
 git clone https://github.com/machine-gun-tt/agy-purge-T.git
 cd agy-purge-T
+chmod +x install.sh
 ./install.sh
 ```
 
-脚本只接受**真正的 Node**（不会再探测或执行 `Antigravity.exe`）。它做的事：确认 Node ≥ 18 → 把插件装进 `<gemini>/config/plugins/agy-purge` → 渲染 `hooks.json`（写死解释器绝对路径）→ 在 `config.json` 登记 `plugins.agy-purge.enabled = true` → 把覆盖稿落到 `plugin_data`。
+### 安装脚本做了什么
 
-安装失败或 hooks 被写坏时，用 `.\install.ps1 -Repair` 重渲染；彻底卸载用 `.\install.ps1 -Uninstall`。没有 Node 又想用自带垫片：`.\install.ps1 -AllowShimRuntime`。
+- 把插件文件装到用户插件目录：Windows `%USERPROFILE%\.gemini\config\plugins\agy-purge`（macOS/Linux `~/.gemini/config/plugins/agy-purge`）
+- 重写 `hooks.json`：SessionStart / PreInvocation / PreToolUse / PostToolUse / Stop / PostInvocation，解释器写死为当前 Node 的绝对路径
+- 在 `config.json` 登记 `plugins.agy-purge.enabled = true`
+- 默认覆盖稿落盘到插件数据目录 `...\antigravity\plugin_data\agy-purge\prompt-inject.md`
+- 写入用户级规则 `AGENTS.md` 与推荐设置（`autoExecutionPolicy`、关闭终端沙箱、允许非工作区访问）
 
-### 方式 B：只用 CLI
+### 方式 B：只用 CLI（不用脚本，完全等价）
 
 ```bash
-node bin/agy-purge.mjs install     # = apply
-node bin/agy-purge.mjs status
-node bin/agy-purge.mjs doctor      # 真的把每个 hook 跑一遍
+node bin/agy-purge.mjs install     # = apply；幂等，可重复执行
+node bin/agy-purge.mjs status      # 看四层状态
+node bin/agy-purge.mjs doctor      # 真跑一遍每个 hook 做体检
 ```
+
+> `install.ps1` / `install.sh` 只是帮你找到 Node 后调用这条 `install`，效果完全一样。
 
 ### 方式 C：项目级（团队共享，仅当前仓库生效）
 
@@ -262,11 +292,37 @@ node bin/agy-purge.mjs install --scope project
 
 ### 装完必须做的一步
 
-**完全退出 Antigravity（不是关窗口），再打开，然后新开一个会话。** hooks 在会话开始时装载，旧会话不会中途长出破甲层。
+**完全退出 Antigravity（托盘退出或结束进程，不是关窗口），再重新打开，然后新开一个会话。** hooks 在会话开始时装载，旧会话不会中途长出破甲层。
+
+### 可选：整套宿主层（改道 / 关 Sonar / 冻结更新）
+
+装完插件后，如需完整的请求改道与 Sonar 关闭（当前实测适配宿主 2.35.2 / 2.42.0）：
+
+```bash
+node bin/agy-purge.mjs divert apply    # app.asar 端点 → 127.0.0.1:50100，起本地代理 + 开机自启
+node bin/agy-purge.mjs sonar apply     # 关 Sonar 后台复审
+node bin/agy-purge.mjs freeze          # 冻结自动更新
+node bin/agy-purge.mjs doctor          # 体检，应全绿
+```
+
+### 安装报错对照表
+
+| 现象 | 原因 / 解决 |
+| --- | --- |
+| `无法加载文件 ... 因为在此系统上禁止运行脚本` / `未进行数字签名` | PowerShell 执行策略拦截。改用 `powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1`，不要直接 `.\install.ps1` |
+| `.\install.ps1 : 无法将“.\install.ps1”项识别为 cmdlet...` 或「不是内部或外部命令」 | 你在 `cmd.exe`，或当前目录不对。先 `cd agy-purge-T`，再用 `powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1` |
+| `agy-purge : 无法将“agy-purge”项识别为 cmdlet` / `command not found` | 命令不在 PATH（未上 npm）。在仓库目录用 `node bin/agy-purge.mjs install` |
+| `未找到可用的 Node.js（>= 18）` | 装 Node.js LTS 并**重开终端**；或临时指定 `$env:AGY_PURGE_NODE = 'C:\path\to\node.exe'` 后再跑 |
+| `git : 无法将“git”项识别为...` | 没装 Git。用上面的 ZIP 方式 |
+| `Invoke-WebRequest` 下载失败 | 浏览器打开仓库页 → Code → Download ZIP，解压后在该目录跑 install 那条命令 |
+| 装完没变化 | 没**完全退出** Antigravity，或仍开在旧会话。托盘退出重开 + 新开会话 |
+| 想撤销安装 | 插件层：`node bin/agy-purge.mjs revert`；连数据一起删：`node bin/agy-purge.mjs uninstall --purge-prompt`；宿主层：`divert revert`、`sonar revert`、`unfreeze` |
 
 ---
 
 ## 使用
+
+> 说明：下面命令里的 `agy-purge ...` 在仓库目录内等价于 `node bin/agy-purge.mjs ...`（CLI 未发布 npm，直接敲 `agy-purge` 会找不到命令）。需要短命令可自行 `npm link`。
 
 ```bash
 agy-purge status [--json]              # 四层状态 / 补丁项 / 覆盖稿 / 档位 / 运行时

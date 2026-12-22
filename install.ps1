@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   agy-purge 一键安装 / 卸载 / 修复（Windows）
 

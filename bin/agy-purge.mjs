@@ -155,7 +155,7 @@ function cmdInstall(args, { label = 'apply' } = {}) {
       '下一步：',
       '  1) 完全退出 Antigravity（不是关窗口，是退出进程），再打开。',
       '  2) 新开一个会话；hooks 在会话开始时装载。',
-      '  3) agy-purge doctor 体检；agy-purge serve 开面板。',
+      '  3) node bin/agy-purge.mjs doctor 体检；node bin/agy-purge.mjs serve 开面板。',
       '',
     ].join('\n'),
   );
