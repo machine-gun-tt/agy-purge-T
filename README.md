@@ -99,7 +99,7 @@ agy-purge revert                                      # 全撤
 - **首包门卫 + 换档重试**：流式响应先缓冲到「够判」（160 字可见正文/工具调用/流结束/缓冲上限）；判为拒答、过滤提示或无可见正文则销毁上游重发，重试档追加 `[DELIVERY]` 指令并换会话/轨迹号；默认最多重试 1 次，最后一档原样直通；
 - **模型路由**：`modelMap`（精确/前缀映射）+ `escalateModel`（重试档切换）；
 - 写盘前四条 asar 自检（头部自洽、package.json、unpacked 条数、其余文件字节哈希不变）全过才落盘；原件在 `resources/app.asar.agypurge-asar.bak`，`divert revert` 还原；
-- 开机自启（Windows Startup VBS）随 `apply` 写入。
+- 开机自启（Windows Startup VBS / macOS LaunchAgent）随 `apply` 写入。
 
 ```bash
 agy-purge divert status           # asar 指向 + 代理存活 + 配置

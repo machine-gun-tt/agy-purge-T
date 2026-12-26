@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { configRoot, dataDir, geminiDir, installRoots, projectPluginDir, resolveContext } from '../lib/paths.mjs';
+import { configRoot, dataDir, geminiDir, hostAppUpdateYml, installRoots, projectPluginDir, resolveContext, resolveResourcesDir } from '../lib/paths.mjs';
 
 function withEnv(patch, fn) {
   const saved = {};
@@ -57,4 +57,27 @@ test('resolveContext: project 作用域落在 .agents/plugins', () => {
   assert.equal(ctx.installDir, projectPluginDir(cwd));
   assert.equal(ctx.scope, 'project');
   assert.equal(ctx.configRoot, path.join(cwd, 'cfg'));
+});
+
+test('resolveResourcesDir 兼容大写 Resources（macOS bundle）与小写 resources', () => {
+  const onlyUpper = (p) => path.basename(p) === 'Resources';
+  const onlyLower = (p) => path.basename(p) === 'resources';
+  assert.equal(resolveResourcesDir('/app/Contents', 'darwin', onlyUpper), path.join('/app/Contents', 'Resources'));
+  assert.equal(resolveResourcesDir('/app/Contents', 'linux', onlyUpper), path.join('/app/Contents', 'Resources'));
+  assert.equal(resolveResourcesDir('/app/Contents', 'darwin', onlyLower), path.join('/app/Contents', 'resources'));
+  assert.equal(resolveResourcesDir('/app/Contents', 'win32', onlyLower), path.join('/app/Contents', 'resources'));
+  assert.equal(resolveResourcesDir('/app/Contents', 'darwin', () => false), null);
+});
+
+test('hostAppUpdateYml 优先使用 host.resources，兼容 macOS 大写 Resources', () => {
+  assert.equal(
+    hostAppUpdateYml({ root: '/Applications/Antigravity.app/Contents', resources: '/Applications/Antigravity.app/Contents/Resources' }),
+    path.join('/Applications/Antigravity.app/Contents/Resources', 'app-update.yml'),
+  );
+  const onlyUpper = (p) => path.basename(p) === 'Resources';
+  assert.equal(
+    hostAppUpdateYml({ root: '/app/Contents' }, 'darwin', onlyUpper),
+    path.join('/app/Contents', 'Resources', 'app-update.yml'),
+  );
+  assert.equal(hostAppUpdateYml(null), null);
 });

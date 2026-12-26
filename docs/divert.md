@@ -71,7 +71,7 @@ agy-purge divert serve                  # 前台运行（内部使用）
 - 落盘前跑四条自检：头部自洽、`package.json` 可解析、`unpacked` 条数一致、除被改文件外全部字节哈希不变；任何一条不过不落盘。
 - 保留原 header 的所有字段（含 `executable` 与 `integrity`），只重算被改文件的分块哈希。
 - `apply` 时若 Antigravity 正在运行会拒绝（`--force` 可跳过）；改完需要重启宿主。
-- 开机自启是 `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\agy-purge-divert.vbs`（后台运行，无窗口）；`revert` 会删掉。
+- 开机自启：Windows 写 `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\agy-purge-divert.vbs`（后台无窗口），macOS 写 `~/Library/LaunchAgents/com.agy-purge.divert.plist`（LaunchAgent，登录自启、崩溃自动拉起，正常 `divert stop` 不重复拉起）；`revert` / `autostart off` 会一并移除。
 - 代理只监听 `127.0.0.1`；请求头（含 Authorization）原样转发、不落日志；日志只记录方法/路径/整形摘要。
 
 ## 与 hooks 的分工
