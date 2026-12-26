@@ -238,6 +238,47 @@ test('trimHistory 低水位裁剪：超过上限时一次裁到 limit-4，给缓
   assert.equal(req.contents.length, 20, '应裁到低水位 20（24-4），而不是每次只裁 1 条');
 });
 
+test('trimHistory 工具链保护：连续工具调用 + 后台任务系统消息时向前回退，绝不吞掉活跃上下文', () => {
+  const contents = [];
+  // 前几轮普通历史
+  for (let i = 0; i < 6; i += 1) {
+    contents.push({ role: 'user', parts: [{ text: `<USER_REQUEST>\nold-${i}\n</USER_REQUEST>` }] });
+    contents.push({ role: 'model', parts: [{ text: `reply-${i}` }] });
+  }
+  // 活跃任务的真实用户轮次（index 12）
+  contents.push({
+    role: 'user',
+    parts: [{ text: '<USER_REQUEST>\n配置 Home Assistant\n</USER_REQUEST>\n<SYSTEM_MESSAGE>hook</SYSTEM_MESSAGE>' }],
+  });
+  // 连续 12 步工具调用（24 条 model/functionResponse）
+  for (let i = 0; i < 12; i += 1) {
+    contents.push({ role: 'model', parts: [{ functionCall: { name: 'run_command', args: { i } } }] });
+    contents.push({ role: 'user', parts: [{ functionResponse: { name: 'run_command', response: { ok: true } } }] });
+  }
+  // 模型等待后台任务，随后收到纯 SYSTEM_MESSAGE 唤醒
+  contents.push({ role: 'model', parts: [{ text: '正在重启 HA' }] });
+  contents.push({ role: 'user', parts: [{ text: '<SYSTEM_MESSAGE>\nHook\n</SYSTEM_MESSAGE>' }] });
+  contents.push({ role: 'user', parts: [{ text: '<SYSTEM_MESSAGE>\n[Message] task finished\n</SYSTEM_MESSAGE>' }] });
+
+  const req = { contents };
+  assert.equal(trimHistory(req, 24), true);
+  // 应保留首轮 + 从「配置 Home Assistant」开始的整段活跃工具链（共 1 + 28 = 29 条），绝不会塌缩成 3 条
+  assert.equal(req.contents[0].parts[0].text, '<USER_REQUEST>\nold-0\n</USER_REQUEST>');
+  assert.match(req.contents[1].parts[0].text, /配置 Home Assistant/);
+  assert.equal(req.contents.length, 29);
+});
+
+test('trimHistory 单轮超长工具链：整个会话都在首轮工具链中时跳过裁剪', () => {
+  const contents = [{ role: 'user', parts: [{ text: '<USER_REQUEST>\n首轮任务\n</USER_REQUEST>' }] }];
+  for (let i = 0; i < 15; i += 1) {
+    contents.push({ role: 'model', parts: [{ functionCall: { name: 'run_command', args: { i } } }] });
+    contents.push({ role: 'user', parts: [{ functionResponse: { name: 'run_command', response: { ok: true } } }] });
+  }
+  const req = { contents };
+  assert.equal(trimHistory(req, 24), false);
+  assert.equal(req.contents.length, 31);
+});
+
 test('usage scanner：从 SSE usageMetadata 提取 cachedContentTokenCount 并算命中率', () => {
   const s = makeUsageScanner();
   s.push(Buffer.from('data: {"usageMetadata":{"promptTokenCount":1000,"cachedContentTokenCount":800,"candidatesTokenCount":50}}\n\n'));
