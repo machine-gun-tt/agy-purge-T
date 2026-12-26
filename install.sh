@@ -42,4 +42,32 @@ if [ "${MAJOR:-0}" -lt 18 ]; then
 fi
 
 echo "运行时: $NODE"
-exec "$NODE" "$CLI" "$@"
+
+CMD=""
+if [ "$#" -gt 0 ]; then
+  case "$1" in
+    -h|--help|-v|--version)
+      exec "$NODE" "$CLI" "$@"
+      ;;
+    -*)
+      ;;
+    *)
+      exec "$NODE" "$CLI" "$@"
+      ;;
+  esac
+fi
+
+CMD="install"
+set -- "$@" --__END_MARKER__
+while [ "$1" != "--__END_MARKER__" ]; do
+  arg="$1"
+  shift
+  case "$arg" in
+    --uninstall) CMD="uninstall" ;;
+    --repair) CMD="repair" ;;
+    *) set -- "$@" "$arg" ;;
+  esac
+done
+shift
+
+exec "$NODE" "$CLI" "$CMD" "$@"

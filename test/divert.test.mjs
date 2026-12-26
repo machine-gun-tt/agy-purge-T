@@ -310,3 +310,74 @@ test('reanchor ensureDivert：宿主升级后自动重锚并刷新 asar 备份',
   assert.deepEqual(fs.readFileSync(file + '.agypurge-asar.bak'), buildAsarWith(modV2), '备份刷新为升级后的原件');
   assert.equal(statusDivert(file).local, true);
 });
+
+test('verifyPacked 兼容 macOS 大写 Resources/app.asar.unpacked 与直接传 resources 目录', () => {
+  const pkg = Buffer.from('{"name":"demo","version":"2.42.0"}');
+  const mod = Buffer.from(
+    "exports.LS_CLOUD_CODE_ENDPOINT = 'https://daily-cloudcode-pa.googleapis.com';\n" +
+      'function baseLsArgs(){ return ["--cloud_code_endpoint", exports.LS_CLOUD_CODE_ENDPOINT]; }\n',
+  );
+  const tree = {
+    files: {
+      'package.json': { size: pkg.length, offset: '0' },
+      dist: { files: { 'languageServer.js': { size: mod.length, offset: String(pkg.length) } } },
+      native: { files: { 'addon.node': { size: 4, unpacked: true } } },
+    },
+  };
+  const json = JSON.stringify(tree);
+  const jsonLen = Buffer.byteLength(json);
+  const payloadAligned = align4(4 + jsonLen);
+  const headerTotal = payloadAligned + 4;
+  const dataStart = 8 + headerTotal;
+  const raw = Buffer.alloc(dataStart + pkg.length + mod.length, 0);
+  raw.writeUInt32LE(4, 0);
+  raw.writeUInt32LE(headerTotal, 4);
+  raw.writeUInt32LE(payloadAligned, 8);
+  raw.writeUInt32LE(jsonLen, 12);
+  raw.write(json, 16, 'utf8');
+  pkg.copy(raw, dataStart);
+  mod.copy(raw, dataStart + pkg.length);
+
+  const contents = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-mac-asar-'));
+  const resources = path.join(contents, 'Resources');
+  const unpackedFile = path.join(resources, 'app.asar.unpacked', 'native', 'addon.node');
+  fs.mkdirSync(path.dirname(unpackedFile), { recursive: true });
+  fs.writeFileSync(unpackedFile, Buffer.from([1, 2, 3, 4]));
+  const asarFile = path.join(resources, 'app.asar');
+  fs.writeFileSync(asarFile, raw);
+
+  const plan = planDivert(asarFile, 50100);
+  assert.equal(plan.ok, true, plan.why);
+  const orig = openAsar(asarFile);
+  const overrides = new Map([[plan.path, plan.override]]);
+  const packed = packAsar(orig, overrides);
+
+  assert.equal(verifyPacked(orig, packed, overrides, contents).ok, true, '传 Contents 根应识别大写 Resources');
+  assert.equal(verifyPacked(orig, packed, overrides, resources).ok, true, '直接传 Resources 目录也应通过');
+
+  fs.rmSync(unpackedFile);
+  const missing = verifyPacked(orig, packed, overrides, resources);
+  assert.equal(missing.ok, false);
+  assert.match(missing.reasons.join(','), /unpacked-missing-on-disk:1/);
+  fs.rmSync(contents, { recursive: true, force: true });
+});
+
+test('reanchor：非 Windows 平台 ensureSonar 跳过不报错；freezeUpdate 支持大写 Resources', async () => {
+  const { ensureSonar, freezeUpdate, ymlFrozen } = await import('../lib/reanchor.mjs');
+  const macRes = ensureSonar({ languageServer: '/fake/language_server' }, 'darwin');
+  assert.equal(macRes.ok, true);
+  assert.equal(macRes.skipped, true);
+
+  const contents = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-mac-freeze-'));
+  const resources = path.join(contents, 'Resources');
+  fs.mkdirSync(resources, { recursive: true });
+  const yml = path.join(resources, 'app-update.yml');
+  fs.writeFileSync(yml, 'provider: generic\nurl: https://example.com/manifest/\n', 'utf8');
+  const host = { root: contents, resources };
+  assert.equal(ymlFrozen(host), false);
+  const f = freezeUpdate(host);
+  assert.equal(f.changed, true);
+  assert.equal(ymlFrozen(host), true);
+  assert.ok(fs.existsSync(`${yml}.agypurge.bak`));
+  fs.rmSync(contents, { recursive: true, force: true });
+});

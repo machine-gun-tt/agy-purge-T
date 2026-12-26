@@ -27,7 +27,16 @@ import { applySonar, auditSonar, planSonar, revertSonar, sonarTargets, statusSon
 import { openAsar, packAsar, planDivert, statusDivert, verifyPacked } from '../lib/asar.mjs';
 import { collectArmorSources, createDivertServer, divertConfig, saveDivertConfig } from '../lib/divert.mjs';
 import { ensureAnchors } from '../lib/reanchor.mjs';
-import { findInstall, hostFingerprint, userDataDir } from '../lib/paths.mjs';
+import { findInstall, hostAppUpdateYml, hostFingerprint, userDataDir } from '../lib/paths.mjs';
+import {
+  autostartStatus,
+  isLaunchAgentLoaded,
+  kickstartLaunchAgent,
+  loadLaunchAgent,
+  removeAutostart,
+  stopLaunchAgent,
+  writeAutostart,
+} from '../lib/autostart.mjs';
 
 const HELP = `agy-purge —— Antigravity 破甲层
 
@@ -167,7 +176,12 @@ async function cmdInstall(args, { label = 'apply' } = {}) {
     } else {
       const hostArgs = args.port ? { _: ['apply'], port: args.port } : { _: ['apply'] };
       const r1 = await cmdDivert(hostArgs);
-      const r2 = cmdSonar({ _: ['apply'] });
+      let r2 = 0;
+      if (process.platform === 'win32') {
+        r2 = cmdSonar({ _: ['apply'] });
+      } else {
+        process.stdout.write(`· sonar 仅支持 Windows PE（当前 ${process.platform} 已跳过）\n`);
+      }
       const r3 = await cmdFreeze(args, true);
       if (r1 !== 0 || r2 !== 0 || r3 !== 0) {
         process.stdout.write('宿主层未全部成功：退出 Antigravity 后可重跑 node bin/agy-purge.mjs reanchor --force 补齐。\n');
@@ -447,42 +461,39 @@ async function divertAlive(port, timeoutMs = 1500) {
 }
 
 function antigravityRunning() {
-  if (process.platform !== 'win32') return false;
-  const r = spawnSync('tasklist', ['/NI'], { encoding: 'utf8', windowsHide: true, timeout: 5000 });
-  return /Antigravity\.exe/i.test(String(r.stdout || ''));
+  if (process.platform === 'win32') {
+    const r = spawnSync('tasklist', ['/NI'], { encoding: 'utf8', windowsHide: true, timeout: 5000 });
+    return /Antigravity\.exe/i.test(String(r.stdout || ''));
+  }
+  if (process.platform === 'darwin') {
+    const r = spawnSync('ps', ['-axo', 'comm='], { encoding: 'utf8', timeout: 5000 });
+    return /\/Antigravity\.app\/Contents\/MacOS\/Antigravity$/m.test(String(r.stdout || ''));
+  }
+  return false;
 }
 
-function divertStartupFile() {
-  const appdata = process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
-  return path.join(appdata, 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup', 'agy-purge-divert.vbs');
-}
-
-function writeDivertAutostart() {
-  if (process.platform !== 'win32') return false;
-  const cli = fileURLToPath(import.meta.url);
-  const cmd = `"${process.execPath}" "${cli}" divert serve`;
-  const vbs = `Set sh = CreateObject("WScript.Shell")\r\nsh.Run "${cmd.replace(/"/g, '""')}", 0, False\r\n`;
-  const file = divertStartupFile();
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, vbs, 'utf8');
-  return true;
+function writeDivertAutostart(ctx, { load = false } = {}) {
+  return writeAutostart({
+    cliPath: fileURLToPath(import.meta.url),
+    logsDir: ctx?.logsDir,
+    nodePath: process.execPath,
+    load,
+  });
 }
 
 function removeDivertAutostart() {
-  try {
-    fs.rmSync(divertStartupFile(), { force: true });
-  } catch {
-    /* ignore */
-  }
+  return removeAutostart();
 }
 
 function stopDivertDaemon(ctx) {
   const pidFile = path.join(ctx.dataDir, 'divert.pid');
+  let signaled = false;
   try {
     const pid = Number(fs.readFileSync(pidFile, 'utf8').trim());
     if (pid > 0) {
       try {
         process.kill(pid, 'SIGTERM');
+        signaled = true;
       } catch {
         /* 已退出 */
       }
@@ -492,6 +503,9 @@ function stopDivertDaemon(ctx) {
     }
   } catch {
     /* no pid */
+  }
+  if (!signaled && process.platform === 'darwin' && isLaunchAgentLoaded()) {
+    stopLaunchAgent();
   }
   try {
     fs.rmSync(pidFile, { force: true });
@@ -555,20 +569,40 @@ async function cmdDivert(args) {
       }
     }, 5 * 60 * 1000);
     if (typeof anchorTimer.unref === 'function') anchorTimer.unref();
-    await new Promise((resolve) => server.listen(port, '127.0.0.1', resolve));
+    const listenErr = await new Promise((resolve) => {
+      server.once('error', resolve);
+      server.listen(port, '127.0.0.1', () => resolve(null));
+    });
+    if (listenErr) {
+      clearInterval(anchorTimer);
+      if (listenErr.code === 'EADDRINUSE' && (await divertAlive(port))) {
+        log(`ALREADY_RUNNING ${port}`);
+        return 0;
+      }
+      log(`LISTEN_ERROR ${listenErr.code || listenErr.message}`);
+      process.stderr.write(`divert 监听 127.0.0.1:${port} 失败：${listenErr.message}\n`);
+      return 1;
+    }
     log(`LISTENING ${port}`);
     try {
       fs.writeFileSync(path.join(ctx.dataDir, 'divert.pid'), String(process.pid), 'utf8');
     } catch {
       /* ignore */
     }
+    let closing = false;
     const close = () => {
+      if (closing) return;
+      closing = true;
+      clearInterval(anchorTimer);
       try {
         fs.rmSync(path.join(ctx.dataDir, 'divert.pid'), { force: true });
       } catch {
         /* ignore */
       }
+      const forceExit = setTimeout(() => process.exit(0), 2000);
+      if (typeof forceExit.unref === 'function') forceExit.unref();
       server.close(() => process.exit(0));
+      if (typeof server.closeAllConnections === 'function') server.closeAllConnections();
     };
     process.on('SIGINT', close);
     process.on('SIGTERM', close);
@@ -581,8 +615,15 @@ async function cmdDivert(args) {
     const targetPort = st.local ? st.port : cfg.port || 50100;
     const alive = await divertAlive(targetPort);
     const upToDate = st.local ? Boolean(await divertAlive(st.port)) : false;
-    process.stdout.write(`asar  : ${st.state}${st.local ? ` → http://127.0.0.1:${st.port}` : ''}${st.why ? ` (${st.why})` : ''}\n`);
-    process.stdout.write(`divert: ${alive ? '运行中' : '未运行'} · 端口 ${targetPort} · 模式 ${cfg.mode} · 帧 ${cfg.frame} · 历史上限 ${cfg.maxHistoryTurns}\n`);
+    const auto = autostartStatus();
+    const autoText = !auto.supported
+      ? `不支持（${process.platform}）`
+      : auto.enabled
+        ? `已开启（${auto.kind}${process.platform === 'darwin' ? (auto.loaded ? ' · 已加载' : ' · 未加载') : ''}）`
+        : '未开启';
+    process.stdout.write(`asar     : ${st.state}${st.local ? ` → http://127.0.0.1:${st.port}` : ''}${st.why ? ` (${st.why})` : ''}\n`);
+    process.stdout.write(`divert   : ${alive ? '运行中' : '未运行'} · 端口 ${targetPort} · 模式 ${cfg.mode} · 帧 ${cfg.frame} · 历史上限 ${cfg.maxHistoryTurns}\n`);
+    process.stdout.write(`autostart: ${autoText}\n`);
     return st.local && !upToDate ? 1 : 0;
   }
 
@@ -607,7 +648,7 @@ async function cmdDivert(args) {
       const orig = openAsar(asar);
       const overrides = new Map([[plan.path, plan.override]]);
       const packed = packAsar(orig, overrides);
-      const v = verifyPacked(orig, packed, overrides, ctx.host?.root);
+      const v = verifyPacked(orig, packed, overrides, ctx.host?.resources || ctx.host?.root);
       if (!v.ok) {
         process.stderr.write(`asar 自检失败，未落盘：${v.reasons.join(', ')}\n`);
         return 1;
@@ -624,20 +665,43 @@ async function cmdDivert(args) {
     }
     saveDivertConfig(ctx.dataDir, { port, applied: true });
     const alive = await divertAlive(port);
-    if (!alive) {
-      const pid = spawnDivertDaemon();
-      const ok = await waitDivert(port);
-      process.stdout.write(ok ? `✓ divert 已启动（pid ${pid}）\n` : '! divert 启动失败，查看插件日志 divert.log\n');
-      if (!ok) return 1;
+    if (process.platform === 'darwin' && !args['no-autostart']) {
+      if (!alive) {
+        const res = writeDivertAutostart(ctx, { load: true });
+        const ok = res.loaded && (await waitDivert(port));
+        if (ok) {
+          process.stdout.write(`✓ divert 已由 LaunchAgent 启动（${res.file}）\n`);
+        } else {
+          const pid = spawnDivertDaemon();
+          const fallbackOk = await waitDivert(port);
+          process.stdout.write(fallbackOk ? `✓ divert 已启动（pid ${pid}）\n` : '! divert 启动失败，查看插件日志 divert.log\n');
+          if (!fallbackOk) return 1;
+        }
+      } else {
+        const res = writeDivertAutostart(ctx, { load: false });
+        if (isLaunchAgentLoaded()) {
+          process.stdout.write(`✓ divert 已在运行（LaunchAgent 已加载：${res.file}）\n`);
+        } else {
+          process.stdout.write(`✓ divert 已在运行；已写入 LaunchAgent（${res.file}），下次登录生效（或运行 divert stop && divert start 立即切换托管）\n`);
+        }
+      }
     } else {
-      process.stdout.write('✓ divert 已在运行\n');
+      if (!alive) {
+        const pid = spawnDivertDaemon();
+        const ok = await waitDivert(port);
+        process.stdout.write(ok ? `✓ divert 已启动（pid ${pid}）\n` : '! divert 启动失败，查看插件日志 divert.log\n');
+        if (!ok) return 1;
+      } else {
+        process.stdout.write('✓ divert 已在运行\n');
+      }
+      if (!args['no-autostart']) writeDivertAutostart(ctx);
     }
-    if (!args['no-autostart']) writeDivertAutostart();
     process.stdout.write('完全退出 Antigravity 再打开生效。\n');
     return 0;
   }
 
   if (action === 'revert') {
+    removeDivertAutostart();
     stopDivertDaemon(ctx);
     saveDivertConfig(ctx.dataDir, { applied: false });
     const backup = `${asar}.agypurge-asar.bak`;
@@ -653,19 +717,29 @@ async function cmdDivert(args) {
     } else {
       process.stdout.write('· 没有 asar 备份（可能本来就未改道）\n');
     }
-    removeDivertAutostart();
     process.stdout.write('✓ 已停止 divert 并移除开机自启\n重启 Antigravity 生效。\n');
     return 0;
   }
 
   if (action === 'start' || action === 'stop' || action === 'autostart') {
     if (action === 'start') {
-      if (await divertAlive(cfg.port || 50100)) {
+      const targetPort = cfg.port || 50100;
+      if (await divertAlive(targetPort)) {
         process.stdout.write('divert 已在运行\n');
         return 0;
       }
+      if (process.platform === 'darwin') {
+        const auto = autostartStatus();
+        if (auto.enabled) {
+          const launched = auto.loaded ? kickstartLaunchAgent() : loadLaunchAgent(auto.file);
+          if (launched && (await waitDivert(targetPort))) {
+            process.stdout.write('✓ divert 已由 LaunchAgent 启动\n');
+            return 0;
+          }
+        }
+      }
       const pid = spawnDivertDaemon();
-      const ok = await waitDivert(cfg.port || 50100);
+      const ok = await waitDivert(targetPort);
       process.stdout.write(ok ? `✓ divert 已启动（pid ${pid}）\n` : '启动失败\n');
       return ok ? 0 : 1;
     }
@@ -676,11 +750,30 @@ async function cmdDivert(args) {
     }
     const onOff = String(args._[1] || 'on');
     if (onOff === 'on') {
-      writeDivertAutostart();
-      process.stdout.write('✓ 已写入开机自启（Startup VBS）\n');
+      const alive = await divertAlive(cfg.port || 50100);
+      const res = writeDivertAutostart(ctx, { load: process.platform === 'darwin' && !alive });
+      if (!res.supported) {
+        process.stderr.write(`当前平台（${process.platform}）暂不支持开机自启\n`);
+        return 1;
+      }
+      if (process.platform === 'darwin') {
+        if (res.loaded) {
+          process.stdout.write(`✓ 已写入并加载开机自启（${res.kind}：${res.file}）\n`);
+        } else if (alive) {
+          process.stdout.write(`✓ 已写入开机自启（${res.kind}：${res.file}；divert 已在运行，下次登录接管或运行 divert stop && divert start 立即切换）\n`);
+        } else {
+          process.stdout.write(`✓ 已写入开机自启（${res.kind}：${res.file}；未即时加载，下次登录或运行 divert start 生效）\n`);
+        }
+      } else {
+        process.stdout.write(`✓ 已写入开机自启（${res.kind}：${res.file}）\n`);
+      }
     } else {
-      removeDivertAutostart();
-      process.stdout.write('✓ 已移除开机自启\n');
+      const res = removeDivertAutostart();
+      if (!res.supported) {
+        process.stderr.write(`当前平台（${process.platform}）暂不支持开机自启\n`);
+        return 1;
+      }
+      process.stdout.write(`✓ 已移除开机自启（${res.kind}）\n`);
     }
     return 0;
   }
@@ -715,8 +808,8 @@ async function cmdFreeze(args, on) {
   } catch {
     notes.push('app_storage 写入失败');
   }
-  // 2) resources/app-update.yml（更底层的更新源）
-  const yml = ctx.host?.root ? path.join(ctx.host.root, 'resources', 'app-update.yml') : null;
+  // 2) resources/app-update.yml（更底层的更新源；兼容 macOS 大写 Resources）
+  const yml = hostAppUpdateYml(ctx.host);
   const bak = yml ? `${yml}.agypurge.bak` : null;
   try {
     if (yml && fs.existsSync(yml)) {
@@ -763,7 +856,8 @@ function cmdReanchor(args) {
 async function main() {
   const argv = process.argv.slice(2);
   const first = argv[0];
-  const isCommand = first && !first.startsWith('-');
+  const isCommand =
+    first && (!first.startsWith('-') || first === '--help' || first === '-h' || first === '--version' || first === '-v');
   const command = isCommand ? first : 'status';
   const args = parseArgs(isCommand ? argv.slice(1) : argv);
 
