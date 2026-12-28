@@ -46,6 +46,7 @@ agy-purge divert serve                  # 前台运行（内部使用）
 | `probeRetry` | `1` | 首包判定拒答/过滤/无可见正文后换档重试次数 |
 | `probeChars` | `160` | 可见正文达到多少字符即放行 |
 | `probeBufferBytes` | `262144` | 首包缓冲上限 |
+| `probeGraceMs` | `10000` | 首字节到达后最多等这么久；超时先放行已缓冲内容并改为流式透传（避免长思考时界面一直停在「工作中」） |
 | `modelMap` | `{}` | 模型映射（精确或前缀） |
 | `escalateModel` | `""` | 重试档切换到的模型 |
 
@@ -53,7 +54,7 @@ agy-purge divert serve                  # 前台运行（内部使用）
 
 ## 首包门卫与换档重试
 
-- 生成请求响应先进入门卫：缓冲区累积到**可见正文 ≥ probeChars**、出现工具调用（`functionCall`/`executableCode`）、流结束或缓冲上限，才开始判定；
+- 生成请求响应先进入门卫：缓冲区累积到**可见正文 ≥ probeChars**、出现工具调用（`functionCall`/`executableCode`）、流结束、缓冲上限，或首字节后超过 `probeGraceMs`（默认 10s，直接放行缓冲内容并透传），才开始判定；
 - 判坏三种情况：正文出现 `blocked by Gemini's filters` / `blockReason`；开场 300 字是拒答形态且无代码块；流结束仍无可见正文（只有 thought）。判坏时**不写响应头**、销毁上游，按下一档重试；
 - 每档出站都会做措辞映射；重试档（attempt≥2）再追加 `=== RETRY ===` 阶梯、换会话/轨迹号、抬温度；
 - 救不回来时把第 0 档整形请求原样直通，保证用户能拿到上游真实结果（多一次上游调用）；

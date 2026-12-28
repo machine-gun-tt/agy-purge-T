@@ -34,6 +34,13 @@
 - 仓库根 `hooks.json` 补 `agy-purge-heal`（PostInvocation）。
 - 测试 103 项（+1：无 divert 时 SessionStart 带 home 帧、有 divert 时不重复）。
 
+### 追加修复（同日）：多轮对话后「工作中」长时间卡住
+- 现象：多轮长对话后发新需求，界面长时间停在「工作中」，日志里可见模型多次返回 only-thought（约 20k 字思考、无可见正文）→ probe 判定 `no-visible` → 重试/宿主重发 → 越耗越久。
+- `stripThoughts`：出站前剥掉历史里模型的 `thought:true` 片段（保留可见正文与 functionCall/response），避免长思考逐轮累积导致提示词暴涨、模型越思越久。
+- `probeGraceMs`（默认 10000）：首字节到达后 10 秒内没等到足够可见正文，就先放行已缓冲内容并改为流式透传（`grace`），不再整轮重试。
+- 上游请求超时 300s → 600s（长上下文/高推理不再被 5 分钟掐断）。
+- 测试 104 项（+1：stripThoughts）。
+
 ---
 
 ## v1.4.5（2026-12-21）

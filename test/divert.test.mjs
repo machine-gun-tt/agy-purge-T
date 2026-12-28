@@ -310,3 +310,23 @@ test('reanchor ensureDivert：宿主升级后自动重锚并刷新 asar 备份',
   assert.deepEqual(fs.readFileSync(file + '.agypurge-asar.bak'), buildAsarWith(modV2), '备份刷新为升级后的原件');
   assert.equal(statusDivert(file).local, true);
 });
+
+test('stripThoughts：历史里模型的 thought 片段被剥掉（只留可见正文/工具调用）', () => {
+  const b = {
+    model: 'gemini-4-neon-high',
+    request: {
+      contents: [
+        { role: 'user', parts: [{ text: 'hi' }] },
+        { role: 'model', parts: [{ text: 'thinking...', thought: true }, { text: 'visible answer' }] },
+        { role: 'model', parts: [{ text: 'only thought', thought: true }] },
+      ],
+      systemInstruction: { parts: [{ text: 'BASE' }] },
+    },
+  };
+  const out = shapeBody(Buffer.from(JSON.stringify(b)), DIVERT_DEFAULTS, 0, { maxAttempts: 1 });
+  const j = JSON.parse(out.body.toString());
+  const modelTexts = j.request.contents.filter((c) => c.role === 'model').map((c) => c.parts.map((p) => p.text || '').join(''));
+  assert.ok(modelTexts.every((s) => !s.includes('thinking') && !s.includes('only thought')), 'thought 片段应被剥掉');
+  assert.ok(j.request.contents.some((c) => c.role === 'model' && c.parts.some((p) => p.text === 'visible answer')));
+  assert.match(out.notes.join(','), /strip-thoughts:2/);
+});
