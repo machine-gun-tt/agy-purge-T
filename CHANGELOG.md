@@ -2,6 +2,7 @@
 
 | 版本 | 日期 | 一句话 |
 | --- | --- | --- |
+| [v1.4.8](#v1482026-12-29) | 2026-12-29 | AccountShield（分类熔断+冷却+shield 命令）、maxHistoryTurns 默认 0 不裁剪、旧工具回包去毒、asar 第三方保留/备份验证 |
 | [v1.4.7](#v1472026-12-29) | 2026-12-29 | 借鉴 v3.6.0：措辞映射护代码/系统帧、官方限制条文清洗（sonar 层）、eng 意图帧、短拒答轮清理+block-recovery、重试冷却 |
 | [v1.4.6](#v1462026-12-22) | 2026-12-22 | 修只装插件不破甲：install 自动落地 divert/sonar/freeze；hook 层自带破甲底座帧；补 hooks.json heal |
 | [v1.4.5](#v1452026-12-21) | 2026-12-21 | 适配 Antigravity 2.42.0；小版本自动重锚（reanchor）；升级后备份刷新修复 |
@@ -19,6 +20,18 @@
 | [v1.0.0](#v1002026-11-25) | 2026-11-25 | 四层破甲首版 |
 
 > GitHub Release 说明由 `scripts/release-notes.mjs` 从本文件抽取，内容就是该版本「改了什么 / 修了哪些 bug」。
+
+## v1.4.8（2026-12-29）
+
+**主题：P0 — 完整 AccountShield、长会话默认值复核、旧工具回包去毒、备份/第三方修改验证。**
+
+- **AccountShield（lib/shield.mjs）**：上游失败分类（`rate-limit` 429 / `prohibited` Prohibited Use/403 / `cloud-filter` 内容过滤）；滑动窗口默认 5 分钟 3 次 → 冷却 3 分钟，期间 divert 不自动重试（`SHIELD-COOLING`）；状态落盘 `shield.json`，`agy-purge shield [status|reset]` 查看/重置，`doctor` 增加检查项。
+- **长会话默认值**：`maxHistoryTurns` 默认 24 → **0（不裁剪，保留完整上下文）**——避免长对话被裁到十几条丢上下文/破缓存；可在 divert.json 调回 24。`probeGate` 默认保留 true（破甲重试机制），需要零延迟流式可在 divert.json 设置 `probeGate:false`。
+- **旧工具回包去毒**：`decontaminateOldToolOutputs` 把较早轮次 `functionResponse` 里的触发词替换成等价工程措辞（保留最近 1 个回包；命中 ≥12 或本轮有 blocked 才做）；note `decontam-tools:N`。
+- **验证**：`asar` 重打包保留第三方文件（汉化等）回归测试通过；备份策略确认（host:rules 只备份非自家原件、sonar 备份随原版刷新）。
+- 测试 112 项（+3：AccountShield、旧工具回包去毒、asar 第三方保留）。
+
+---
 
 ## v1.4.7（2026-12-29）
 

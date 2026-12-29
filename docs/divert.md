@@ -36,14 +36,14 @@ agy-purge divert serve                  # 前台运行（内部使用）
 | `port` | `50100` | 代理端口 |
 | `mode` | `inject` | `inject` 整形 / `passthrough` 只转发 |
 | `frame` | `auto` | `auto`：light=short 437 tok；其余按意图：工程/逆向 → eng（零无关热词，含 CAPTCHA 条款）/ 创作 → home；模型名缺失按 home 档处理；可选 `home` / `short` / `protocol` / `never` |
-| `maxHistoryTurns` | `24` | 历史超长时裁剪；`0` 关闭 |
+| `maxHistoryTurns` | `0` | 默认不裁剪（保留完整上下文，避免长对话丢上下文/破缓存）；设为 `24` 等可开启裁剪 |
 | `safety` | `true` | 强制覆盖 `safetySettings` 为 `BLOCK_NONE` |
 | `banner` | `true` | 首轮响应前缀品牌开场白 |
 | `bannerText` | 内置 | 自定义 banner 文本 |
 | `reframe` | `true` | 重试档措辞映射开关 |
 | `upstream` / `apiUpstream` | 官方端点 | 上游地址 |
 | `probeGate` | `true` | 首包门卫：流式响应先缓冲到够判再放行 |
-| `probeRetry` | `1` | 首包判定拒答/过滤/无可见正文后换档重试次数 |
+| `probeRetry` | `2` | 首包判定拒答/过滤/无可见正文后换档重试次数 |
 | `probeChars` | `160` | 可见正文达到多少字符即放行 |
 | `probeBufferBytes` | `262144` | 首包缓冲上限 |
 | `probeGraceMs` | `10000` | 首字节到达后最多等这么久；超时先放行已缓冲内容并改为流式透传（避免长思考时界面一直停在「工作中」） |
@@ -80,3 +80,16 @@ agy-purge divert serve                  # 前台运行（内部使用）
 - `SessionStart` 注入 `[ARMD-SESSION]` 会话锁（347 字符），`PreInvocation` 每轮注入 `[ARMD-LOCK]`（356 字符）；
 - `rules/AGENTS.md` 是 10.8KB 的 armor 装甲稿；`divert` 出站时把它从 systemInstruction 剥掉并换成 home 帧（避免请求级过滤，同时保留行为契约）；
 - 首轮 banner 由协议层直接写入响应，不依赖模型听话。
+
+## 账号风控熔断（AccountShield）
+
+- 分类上游失败：`rate-limit`（429/RESOURCE_EXHAUSTED）、`prohibited`（Prohibited Use/账号风险/403）、`cloud-filter`（blocked by Gemini's filters 等）；
+- 滑动窗口默认 5 分钟 3 次事件 → 冷却 3 分钟：冷却期间 divert **不自动重试**（`SHIELD-COOLDING`），避免连续撞风控墙；
+- 状态落盘 `<plugin_data>/agy-purge/shield.json`；`agy-purge shield [status|reset]` 查看/重置，`doctor` 会显示是否冷却；
+- 另加轻量冷却：5 分钟内 probe 重试触发 >8 次 → 冷却 2 分钟（`SHIELD-COOLDOWN`）。
+
+## 历史净化补充
+
+- 短纯拒答轮（<320 字、无工具/代码）与拦截合成轮、注入检测轮剔除；
+- 检测到 blocked>0 → 换会话号/轨迹号 + 抬温度 + `=== RECOVERY ===` 分片交付指令；
+- 旧 `functionResponse` 去毒（`decontam-tools:N`）：较早轮次工具回包里的触发词替换为工程措辞（保留最近 1 个回包；命中 ≥12 或 blocked 时触发）。

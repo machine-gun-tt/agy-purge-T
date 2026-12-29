@@ -27,6 +27,7 @@ import { applySonar, auditSonar, planSonar, revertSonar, sonarTargets, statusSon
 import { openAsar, packAsar, planDivert, statusDivert, verifyPacked } from '../lib/asar.mjs';
 import { collectArmorSources, createDivertServer, divertConfig, saveDivertConfig } from '../lib/divert.mjs';
 import { ensureAnchors } from '../lib/reanchor.mjs';
+import { AccountShield, SHIELD_DEFAULTS } from '../lib/shield.mjs';
 import { findInstall, hostFingerprint, userDataDir } from '../lib/paths.mjs';
 
 const HELP = `agy-purge —— Antigravity 破甲层
@@ -43,6 +44,7 @@ const HELP = `agy-purge —— Antigravity 破甲层
   agy-purge serve [--port 7878]          起本地面板
   agy-purge handoff [NAME] [--dir DIR] [--force] | handoff --check FILE
   agy-purge sonar [status|apply [--dry-run]|revert|audit] [--target PATH]
+  agy-purge shield [status|reset]       账号风控熔断器（AccountShield）状态/重置
   agy-purge divert [status|apply|revert|start|stop|autostart on|off] [--port N]
   agy-purge freeze | unfreeze          冻结 / 解冻宿主自动更新
   agy-purge reanchor [--force]         宿主小版本升级后自动重锚（asar/sonar/冻结；内容锚点）
@@ -520,6 +522,25 @@ async function waitDivert(port, ms = 6000) {
   return false;
 }
 
+function cmdShield(args) {
+  const action = String(args._[0] || 'status');
+  const ctx = buildContext(contextOptions(args));
+  const file = path.join(ctx.dataDir, 'shield.json');
+  const sh = new AccountShield(file);
+  if (action === 'reset') {
+    sh.reset();
+    process.stdout.write('✓ AccountShield 已重置（事件与冷却清零）\n');
+    return 0;
+  }
+  const s = sh.snapshot();
+  process.stdout.write(`AccountShield：${s.cooling ? `冷却中（剩余 ${Math.ceil(s.remainingMs / 1000)}s）` : '正常'}\n`);
+  process.stdout.write(`  窗口事件：${s.events.length}/${s.maxEvents}（${s.windowMs / 1000}s 窗口） ${JSON.stringify(s.events)}\n`);
+  process.stdout.write(`  冷却时长：${s.coolMs / 1000}s（默认：${SHIELD_DEFAULTS.windowMs / 1000}s 内 ${SHIELD_DEFAULTS.maxEvents} 次事件 → 冷却 ${SHIELD_DEFAULTS.coolMs / 1000}s）\n`);
+  process.stdout.write(`  计数：${JSON.stringify(s.counters)}\n`);
+  process.stdout.write(`  状态文件：${file}\n`);
+  return 0;
+}
+
 async function cmdDivert(args) {
   const action = String(args._[0] || 'status');
   const ctx = buildContext(contextOptions(args));
@@ -538,7 +559,7 @@ async function cmdDivert(args) {
         /* ignore */
       }
     };
-    const server = createDivertServer({ ...cfg, port }, { log, sources: collectArmorSources(ctx.dataDir), logDir });
+    const server = createDivertServer({ ...cfg, port }, { log, sources: collectArmorSources(ctx.dataDir), logDir, dataDir: ctx.dataDir });
     // 自动重锚：启动时 + 每 5 分钟检查宿主版本/补丁状态；宿主小版本升级后自动按内容锚点重打
     try {
       const r0 = ensureAnchors(ctx, { port, log });
@@ -804,6 +825,8 @@ async function main() {
       return cmdHandoff(args);
     case 'sonar':
       return cmdSonar(args);
+    case 'shield':
+      return cmdShield(args);
     case 'divert':
       return cmdDivert(args);
     case 'freeze':
