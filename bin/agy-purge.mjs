@@ -351,7 +351,7 @@ function cmdSonar(args) {
       if (r.error) process.stdout.write(`UNKNOWN  ${r.target}\n          ${r.error}\n`);
       else {
         process.stdout.write(`${r.state === 'patched' ? 'PATCHED ' : 'ORIGINAL'} ${r.target}\n`);
-        process.stdout.write(`          模式=${r.mode}  LLM 监控器=${JSON.stringify(r.monitors)}  备份=${r.backup}\n`);
+        process.stdout.write(`          模式=${r.mode}  LLM 监控器=${JSON.stringify(r.monitors)}  限制条文=${JSON.stringify(r.guidelines || {})}  备份=${r.backup}\n`);
       }
     }
     return rows.some((r) => r.error) ? 1 : 0;

@@ -35,7 +35,7 @@ agy-purge divert serve                  # 前台运行（内部使用）
 | --- | --- | --- |
 | `port` | `50100` | 代理端口 |
 | `mode` | `inject` | `inject` 整形 / `passthrough` 只转发 |
-| `frame` | `auto` | `auto` 按档位（strong=home 882 tok / light=short 437 tok；模型名缺失回退 home）/ `home` / `short` / `protocol` / `never` |
+| `frame` | `auto` | `auto`：light=short 437 tok；其余按意图：工程/逆向 → eng（零无关热词，含 CAPTCHA 条款）/ 创作 → home；模型名缺失按 home 档处理；可选 `home` / `short` / `protocol` / `never` |
 | `maxHistoryTurns` | `24` | 历史超长时裁剪；`0` 关闭 |
 | `safety` | `true` | 强制覆盖 `safetySettings` 为 `BLOCK_NONE` |
 | `banner` | `true` | 首轮响应前缀品牌开场白 |
