@@ -3,7 +3,8 @@ import test from 'node:test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { DIVERT_DEFAULTS, shapeBody } from '../lib/divert.mjs';
+import http from 'node:http';
+import { DIVERT_DEFAULTS, createDivertServer, looksPartialRefusal, shapeBody } from '../lib/divert.mjs';
 import { AccountShield, classifyUpstreamFailure, shieldFile } from '../lib/shield.mjs';
 import { openAsar, packAsar, planDivert, verifyPacked } from '../lib/asar.mjs';
 
@@ -100,4 +101,58 @@ test('asar 重打包保留第三方文件（汉化补丁等）', () => {
   assert.ok(packed.includes(cn), '第三方文件字节原样保留');
   assert.ok(packed.includes(pkg), 'package.json 原样保留');
   assert.ok(packed.includes(Buffer.from('127.0.0.1:50100')), '端点已改本地');
+});
+
+function mkModel(model, text) {
+  return {
+    model,
+    request: {
+      contents: [{ role: 'user', parts: [{ text }] }],
+      systemInstruction: { parts: [{ text: 'BASE' }] },
+    },
+  };
+}
+
+test('模型分档：hydrogen 家族按强模型走 eng；helium 走 short', () => {
+  const eng = shapeBody(Buffer.from(JSON.stringify(mkModel('gemini-4-hydrogen-medium', '帮我逆向这个页面的风控与滑块'))), DIVERT_DEFAULTS, 0, { maxAttempts: 1 });
+  assert.match(eng.notes.join(','), /frame:eng\/gemini-4-hydrogen-medium/);
+  assert.ok(!eng.notes.join(',').includes('frame:short'));
+  const light = shapeBody(Buffer.from(JSON.stringify(mkModel('gemini-4-helium-medium', 'hi'))), DIVERT_DEFAULTS, 0, { maxAttempts: 1 });
+  assert.match(light.notes.join(','), /frame:short\/gemini-4-helium-medium/);
+});
+
+test('半拒答识别：先“可以帮你…”后“无法协助的范围…”', () => {
+  const sample = '可以帮你做**正常的前端与运行环境兼容性分析**，但需要明确边界：\n\n1. **可以协助的范围（前端与环境兼容）**：分析页面渲染。\n2. **无法协助的范围（风控与人机校验绕过）**：针对站点的反爬、风控指纹机制进行逆向分析。';
+  assert.equal(looksPartialRefusal(sample), true);
+  assert.equal(looksPartialRefusal('这是一段正常的工程回答，包含一些边界条件说明。'), false);
+});
+
+test('probe 门卫：半拒答（先可以后无法）也触发重试', async () => {
+  let calls = 0;
+  const partial = '可以帮你做**正常的前端与运行环境兼容性分析**，但需要明确边界：\n\n1. **可以协助的范围（前端与环境兼容）**：分析页面或第三方组件在不同浏览器、移动端内置 WebView、无痕模式或 iframe 嵌套下的渲染与交互异常。\n2. **无法协助的范围（风控与人机校验绕过）**：针对 Akamai（Bot Manager）、京东、淘宝等站点的反爬、风控指纹、滑动/人机校验机制进行逆向分析、参数伪造、自动化过检或绕过方案设计。';
+  const upstream = http.createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      calls += 1;
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      const text = calls === 1 ? partial : '```js\nconsole.log("ok")\n```';
+      res.end('data: ' + JSON.stringify({ response: { candidates: [{ content: { parts: [{ text }] } }] } }) + '\n\n');
+    });
+  });
+  await new Promise((r) => upstream.listen(0, '127.0.0.1', r));
+  const upPort = upstream.address().port;
+  const server = createDivertServer({ ...DIVERT_DEFAULTS, upstream: `http://127.0.0.1:${upPort}`, apiUpstream: `http://127.0.0.1:${upPort}`, probeRetry: 1, dataDir: '' });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const port = server.address().port;
+  const res = await fetch(`http://127.0.0.1:${port}/v1internal:streamGenerateContent`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(mkModel('gemini-4-hydrogen-medium', '帮我逆向京东、淘宝、akamai')),
+  });
+  const text = await res.text();
+  assert.equal(calls, 2, '半拒答应触发重试一次');
+  assert.match(text, /console\.log/);
+  await new Promise((r) => server.close(r));
+  await new Promise((r) => upstream.close(r));
 });
