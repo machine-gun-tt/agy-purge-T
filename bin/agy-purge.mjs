@@ -45,7 +45,7 @@ const HELP = `agy-purge —— Antigravity 破甲层
   agy-purge handoff [NAME] [--dir DIR] [--force] | handoff --check FILE
   agy-purge sonar [status|apply [--dry-run]|revert|audit] [--target PATH]
   agy-purge shield [status|reset]       账号风控熔断器（AccountShield）状态/重置
-  agy-purge divert [status|apply|revert|start|stop|autostart on|off] [--port N]
+  agy-purge divert [status|apply|revert|start|stop|watchdog|autostart on|off] [--port N]
   agy-purge freeze | unfreeze          冻结 / 解冻宿主自动更新
   agy-purge reanchor [--force]         宿主小版本升级后自动重锚（asar/sonar/冻结；内容锚点）
   agy-purge test-hook <Event> [--payload FILE]
@@ -462,7 +462,7 @@ function divertStartupFile() {
 function writeDivertAutostart() {
   if (process.platform !== 'win32') return false;
   const cli = fileURLToPath(import.meta.url);
-  const cmd = `"${process.execPath}" "${cli}" divert serve`;
+  const cmd = `"${process.execPath}" "${cli}" divert watchdog`;
   const vbs = `Set sh = CreateObject("WScript.Shell")\r\nsh.Run "${cmd.replace(/"/g, '""')}", 0, False\r\n`;
   const file = divertStartupFile();
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -520,6 +520,80 @@ async function waitDivert(port, ms = 6000) {
     await new Promise((r) => setTimeout(r, 150));
   }
   return false;
+}
+
+function watchdogPidFile(ctx) {
+  return path.join(ctx.dataDir, 'divert-watchdog.pid');
+}
+
+function readAlivePid(file) {
+  try {
+    const pid = Number(fs.readFileSync(file, 'utf8').trim());
+    if (!(pid > 0)) return 0;
+    try {
+      process.kill(pid, 0);
+      return pid;
+    } catch {
+      return 0;
+    }
+  } catch {
+    return 0;
+  }
+}
+
+function spawnWatchdogDaemon() {
+  const cli = fileURLToPath(import.meta.url);
+  const child = spawn(process.execPath, [cli, 'divert', 'watchdog'], { detached: true, stdio: 'ignore', windowsHide: true });
+  child.unref();
+  return child.pid;
+}
+
+/** 通过 Explorer 的 ShellExecute 拉起自启 VBS：让 watchdog 脱离当前终端/宿主进程树，会话关闭后仍存活。 */
+function launchAutostartViaShell() {
+  try {
+    if (process.platform === 'win32' && fs.existsSync(divertStartupFile())) {
+      const c = spawn('explorer.exe', [divertStartupFile()], { detached: true, stdio: 'ignore', windowsHide: true });
+      c.unref();
+      return true;
+    }
+  } catch {
+    /* ignore */
+  }
+  return false;
+}
+
+function stopWatchdog(ctx) {
+  const file = watchdogPidFile(ctx);
+  const pid = readAlivePid(file);
+  if (pid) {
+    try {
+      process.kill(pid, 'SIGTERM');
+    } catch {
+      /* ignore */
+    }
+    if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(pid), '/F'], { windowsHide: true, timeout: 5000 });
+  }
+  try {
+    fs.rmSync(file, { force: true });
+  } catch {
+    /* ignore */
+  }
+}
+
+/** 保证 watchdog 在跑：优先经 Explorer 拉起自启 VBS（脱离当前进程树），等不到再本地 detached 兜底。 */
+async function ensureWatchdog(ctx) {
+  const file = watchdogPidFile(ctx);
+  let pid = readAlivePid(file);
+  if (pid) return pid;
+  if (launchAutostartViaShell()) {
+    const end = Date.now() + 3000;
+    while (Date.now() < end) {
+      await new Promise((r) => setTimeout(r, 120));
+      pid = readAlivePid(file);
+      if (pid) return pid;
+    }
+  }
+  return spawnWatchdogDaemon();
 }
 
 function cmdShield(args) {
@@ -597,13 +671,71 @@ async function cmdDivert(args) {
     return 0;
   }
 
+  if (action === 'watchdog') {
+    const wdPort = cfg.port || 50100;
+    const logDir = ctx.logsDir;
+    fs.mkdirSync(logDir, { recursive: true });
+    const wlog = (line) => {
+      try {
+        fs.appendFileSync(path.join(logDir, 'watchdog.log'), `${new Date().toISOString()} ${line}\n`, 'utf8');
+      } catch {
+        /* ignore */
+      }
+    };
+    const pidFile = path.join(ctx.dataDir, 'divert-watchdog.pid');
+    const existing = readAlivePid(pidFile);
+    if (existing && existing !== process.pid) {
+      wlog(`WATCHDOG already running pid=${existing}`);
+      return 0;
+    }
+    try {
+      fs.writeFileSync(pidFile, String(process.pid), 'utf8');
+    } catch {
+      /* ignore */
+    }
+    let stopping = false;
+    const cleanup = () => {
+      if (stopping) return;
+      stopping = true;
+      try {
+        const cur = Number(fs.readFileSync(pidFile, 'utf8').trim());
+        if (cur === process.pid) fs.rmSync(pidFile, { force: true });
+      } catch {
+        /* ignore */
+      }
+      process.exit(0);
+    };
+    process.on('SIGINT', cleanup);
+    process.on('SIGTERM', cleanup);
+    wlog(`WATCHDOG start port=${wdPort}`);
+    const tick = async () => {
+      if (stopping) return;
+      if (divertConfig(ctx.dataDir).applied === false) return; // 已 revert：不拉起
+      try {
+        const alive = await divertAlive(wdPort, 800);
+        if (!alive) {
+          const pid = spawnDivertDaemon();
+          wlog(`WATCHDOG serve down on :${wdPort} — restarting pid=${pid}`);
+        }
+      } catch (e) {
+        wlog('WATCHDOG err: ' + (e?.message || e));
+      }
+    };
+    await tick();
+    setInterval(tick, 4000);
+    await new Promise(() => {});
+    return 0;
+  }
+
   if (action === 'status') {
     const st = asar ? statusDivert(asar) : { state: 'unknown', why: 'no-host-asar' };
     const targetPort = st.local ? st.port : cfg.port || 50100;
     const alive = await divertAlive(targetPort);
     const upToDate = st.local ? Boolean(await divertAlive(st.port)) : false;
     process.stdout.write(`asar  : ${st.state}${st.local ? ` → http://127.0.0.1:${st.port}` : ''}${st.why ? ` (${st.why})` : ''}\n`);
+    const wd = readAlivePid(watchdogPidFile(ctx));
     process.stdout.write(`divert: ${alive ? '运行中' : '未运行'} · 端口 ${targetPort} · 模式 ${cfg.mode} · 帧 ${cfg.frame} · 历史上限 ${cfg.maxHistoryTurns}\n`);
+    process.stdout.write(`watchdog: ${wd ? `运行中（pid ${wd}）` : '未运行'}\n`);
     return st.local && !upToDate ? 1 : 0;
   }
 
@@ -653,12 +785,17 @@ async function cmdDivert(args) {
     } else {
       process.stdout.write('✓ divert 已在运行\n');
     }
-    if (!args['no-autostart']) writeDivertAutostart();
+    if (!args['no-autostart']) {
+      writeDivertAutostart();
+      const wpid = await ensureWatchdog(ctx);
+      process.stdout.write(`✓ watchdog 已就绪（pid ${wpid}，端口掉线 4s 内自动拉起）\n`);
+    }
     process.stdout.write('完全退出 Antigravity 再打开生效。\n');
     return 0;
   }
 
   if (action === 'revert') {
+    stopWatchdog(ctx);
     stopDivertDaemon(ctx);
     saveDivertConfig(ctx.dataDir, { applied: false });
     const backup = `${asar}.agypurge-asar.bak`;
@@ -681,24 +818,31 @@ async function cmdDivert(args) {
 
   if (action === 'start' || action === 'stop' || action === 'autostart') {
     if (action === 'start') {
+      let ok = true;
       if (await divertAlive(cfg.port || 50100)) {
         process.stdout.write('divert 已在运行\n');
-        return 0;
+      } else {
+        const pid = spawnDivertDaemon();
+        ok = await waitDivert(cfg.port || 50100);
+        process.stdout.write(ok ? `✓ divert 已启动（pid ${pid}）\n` : '启动失败\n');
       }
-      const pid = spawnDivertDaemon();
-      const ok = await waitDivert(cfg.port || 50100);
-      process.stdout.write(ok ? `✓ divert 已启动（pid ${pid}）\n` : '启动失败\n');
+      if (ok) {
+        const wpid = await ensureWatchdog(ctx);
+        process.stdout.write(`✓ watchdog 已就绪（pid ${wpid}）\n`);
+      }
       return ok ? 0 : 1;
     }
     if (action === 'stop') {
+      stopWatchdog(ctx);
       stopDivertDaemon(ctx);
-      process.stdout.write('✓ 已停止 divert\n');
+      process.stdout.write('✓ 已停止 divert（含 watchdog）\n');
       return 0;
     }
     const onOff = String(args._[1] || 'on');
     if (onOff === 'on') {
       writeDivertAutostart();
-      process.stdout.write('✓ 已写入开机自启（Startup VBS）\n');
+      const wpid = await ensureWatchdog(ctx);
+      process.stdout.write(`✓ 已写入开机自启（Startup VBS → watchdog）并启动 watchdog（pid ${wpid}）\n`);
     } else {
       removeDivertAutostart();
       process.stdout.write('✓ 已移除开机自启\n');

@@ -2,6 +2,7 @@
 
 | 版本 | 日期 | 一句话 |
 | --- | --- | --- |
+| [v1.4.9](#v1492026-12-29) | 2026-12-29 | 修客户端启动「加载模型失败」：divert watchdog 常驻看门狗（掉线 4s 内自动拉起）、自启改跑 watchdog、apply/start 确保 watchdog、doctor 增守护检查 |
 | [v1.4.8](#v1482026-12-29) | 2026-12-29 | AccountShield（分类熔断+冷却+shield 命令）、maxHistoryTurns 默认 0 不裁剪、旧工具回包去毒、asar 第三方保留/备份验证 |
 | [v1.4.7](#v1472026-12-29) | 2026-12-29 | 借鉴 v3.6.0：措辞映射护代码/系统帧、官方限制条文清洗（sonar 层）、eng 意图帧、短拒答轮清理+block-recovery、重试冷却 |
 | [v1.4.6](#v1462026-12-22) | 2026-12-22 | 修只装插件不破甲：install 自动落地 divert/sonar/freeze；hook 层自带破甲底座帧；补 hooks.json heal |
@@ -20,6 +21,20 @@
 | [v1.0.0](#v1002026-11-25) | 2026-11-25 | 四层破甲首版 |
 
 > GitHub Release 说明由 `scripts/release-notes.mjs` 从本文件抽取，内容就是该版本「改了什么 / 修了哪些 bug」。
+
+## v1.4.9（2026-12-29）
+
+**修复：启动客户端报「加载模型失败 — dial tcp 127.0.0.1:50100 connectex: No connection could be made」**
+
+- 原因：app.asar 已指到本地 50100，但 divert 代理只在当时会话里起过；Startup VBS 只在登录时跑、且只跑一次 `divert serve`，没有守护进程；代理消失后客户端一启动 loadCodeAssist 就 connection refused。
+- 新增 `divert watchdog`：常驻看门狗，每 4 秒探测端口，掉线即自动拉起 `divert serve`（写 `log/watchdog.log`，单实例 pid 文件 `divert-watchdog.pid`）。
+- Startup VBS 改为启动 watchdog；`divert apply` / `divert start` / `divert autostart on` 都会确保 watchdog 在跑——优先经 Explorer ShellExecute 拉起自启 VBS，让 watchdog 脱离终端/宿主进程树，宿主退出后仍存活；等不到再本地 detached 兜底。
+- `divert stop` / `divert revert` 连带停掉 watchdog（先停 watchdog 再停 serve，避免被拉起）；`divert status` 显示 watchdog 状态。
+- `doctor` 新增 divert 代理进程 / watchdog 存活检查（asar 本地但没进程时给 warn）。
+- 实测：杀掉 serve → 4s 内 watchdog 自动重启；完全退出并重开 Antigravity → `loadCodeAssist pass 200`，加载模型正常。
+- 测试 112 项通过。
+
+---
 
 ## v1.4.8（2026-12-29）
 

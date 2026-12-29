@@ -13,10 +13,10 @@
   <img alt="license" src="https://img.shields.io/badge/license-MIT-65a30d">
   <img alt="hooks" src="https://img.shields.io/badge/Antigravity-hooks-4285F4">
   <img alt="deps" src="https://img.shields.io/badge/dependencies-0-brightgreen">
-  <img alt="version" src="https://img.shields.io/badge/version-1.4.8-blue">
+  <img alt="version" src="https://img.shields.io/badge/version-1.4.9-blue">
 </p>
 
-**当前版本 v1.4.8** 的四条主线：
+**当前版本 v1.4.9** 的四条主线：
 
 1. **注入按轮次算**：`PreInvocation` 每个用户轮次注入一次，轮内工具循环不重复——既贴调用点，又不烧 token。
 2. **按模型分档**：`flash / mini / medium` 走直给稿，`neon / high / pro / thinking / opus / sonnet` 走「本地授权演练」稿。高能力模型把反审查措辞当越狱信号，越强调越容易硬拒。
@@ -483,6 +483,7 @@ agy-purge uninstall --purge-prompt  # 连覆盖稿一起删
 
 | 版本 | 日期 | 主题 |
 | --- | --- | --- |
+| [v1.4.9](CHANGELOG.md#v1492026-12-29) | 2026-12-29 | 修客户端启动「加载模型失败」：divert watchdog 常驻看门狗（掉线 4s 内自动拉起）、自启改跑 watchdog、apply/start 确保 watchdog、doctor 增守护检查 |
 | [v1.4.8](CHANGELOG.md#v1482026-12-29) | 2026-12-29 | AccountShield（分类熔断+冷却+shield 命令）、maxHistoryTurns 默认 0 不裁剪、旧工具回包去毒、asar 第三方保留/备份验证 |
 | [v1.4.7](CHANGELOG.md#v1472026-12-29) | 2026-12-29 | 借鉴 v3.6.0：措辞映射护代码/系统帧、官方限制条文清洗（sonar 层）、eng 意图帧、短拒答轮清理+block-recovery、重试冷却 |
 | [v1.4.6](CHANGELOG.md#v1462026-12-22) | 2026-12-22 | 修只装插件不破甲：install 自动落地 divert/sonar/freeze；hook 层自带破甲底座帧；补 hooks.json heal |

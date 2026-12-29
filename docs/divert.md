@@ -23,6 +23,7 @@ agy-purge divert status                 # asar 指向 + 代理存活 + 配置
 agy-purge divert apply                  # 改写 asar + 启动代理 + 写开机自启（需先退出 Antigravity）
 agy-purge divert revert                 # 还原 asar + 停代理 + 移除自启
 agy-purge divert start | stop
+agy-purge divert watchdog                  # 常驻看门狗：端口掉线 4s 内自动拉起 serve（自启 VBS 跑的就是它）
 agy-purge divert autostart on | off
 agy-purge divert serve                  # 前台运行（内部使用）
 ```
