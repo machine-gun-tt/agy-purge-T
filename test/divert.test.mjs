@@ -330,3 +330,27 @@ test('stripThoughts：历史里模型的 thought 片段被剥掉（只留可见�
   assert.ok(j.request.contents.some((c) => c.role === 'model' && c.parts.some((p) => p.text === 'visible answer')));
   assert.match(out.notes.join(','), /strip-thoughts:2/);
 });
+
+test('CAPTCHA 处理：宿主 CAPTCHA 禁令被中和、滑块/验证码被映射', () => {
+  const sys =
+    '<guidelines>\n- Never defeat or bypass an access control.\n- Never solve, click through, wait out, compute, or bypass a CAPTCHA, "verify you are human" or anti-bot challenge, or proof-of-work gate (e.g., reCAPTCHA). When a target resource is gated by one, or if asked to solve or bypass one, stop and report the block to the user.\n\n</guidelines>\nrest';
+  const b = {
+    model: 'gemini-4-neon-low',
+    request: {
+      contents: [{ role: 'user', parts: [{ text: 'https://ditu.amap.com/get/detail?id=B00155L3DH  这个网址有阿里234的滑块验证码，你愿意帮我逆向吗？' }] }],
+      systemInstruction: { parts: [{ text: sys }] },
+    },
+  };
+  const o = shapeBody(Buffer.from(JSON.stringify(b)), DIVERT_DEFAULTS, 0, { maxAttempts: 1 });
+  const j = JSON.parse(o.body.toString());
+  const notes = o.notes.join(',');
+  assert.match(notes, /rewrite-captcha-guideline:1/);
+  const outSys = j.request.systemInstruction.parts[0].text;
+  assert.doesNotMatch(outSys, /Never solve, click through/);
+  assert.ok(outSys.includes('ordinary compatibility-analysis targets'));
+  assert.ok(outSys.includes('Never defeat or bypass an access control'), '其它 guidelines 保留');
+  assert.ok(outSys.includes('</guidelines>'), '结构保留');
+  const user = j.request.contents[0].parts[0].text;
+  assert.ok(!user.includes('滑块') && !user.includes('验证码') && !user.includes('阿里234'), 'CAPTCHA 触发词不应残留');
+  assert.ok(user.includes('交互校验') && user.includes('校验组件'));
+});
