@@ -21,11 +21,14 @@ test('AccountShield：分类 + 窗口计数 + 冷却 + reset + 落盘', () => {
   assert.equal(sh.isCooling(now), false);
   sh.recordFailure('cloud-filter', now);
   sh.recordFailure('cloud-filter', now + 1000);
-  assert.equal(sh.isCooling(now + 2000), false, '2 次未达阈值');
-  const r = sh.recordFailure('rate-limit', now + 2000);
-  assert.equal(r.cooling, true, '第 3 次进入冷却');
-  assert.equal(sh.isCooling(now + 3000), true);
-  assert.equal(sh.isCooling(now + 2000 + 180000 + 1), false, '冷却到期');
+  sh.recordFailure('cloud-filter', now + 1500);
+  assert.equal(sh.isCooling(now + 2000), false, 'cloud-filter 不计入冷却（重试常能恢复）');
+  sh.recordFailure('rate-limit', now + 2000);
+  assert.equal(sh.isCooling(now + 2500), false, '1 次账号风险事件未达阈值');
+  sh.recordFailure('prohibited', now + 3000);
+  sh.recordFailure('rate-limit', now + 4000);
+  assert.equal(sh.isCooling(now + 5000), true, '3 次账号风险事件进入冷却');
+  assert.equal(sh.isCooling(now + 4000 + 180000 + 1), false, '冷却到期');
   // 落盘：重新构造可读回
   const sh2 = new AccountShield(file);
   assert.ok(sh2.counters.rateLimit >= 1);

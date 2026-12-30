@@ -64,6 +64,12 @@
 - **修复**：watchdog 同步 `host:rules`（opt-in）时传入 `hostRules:true`（此前可能误删全局装甲稿）；`readAll` 增加 `aborted` 处理。
 - **文档**：README 模型分档/divert 描述更新；`docs/divert.md` 默认值修正；`docs/why-no-binary-patch.md` 重写为与现行 asar/sonar 宿主层一致。
 
+### 追加修复（同日）：内容过滤触发冷却导致重试被掐断、直接回退合成收尾
+- 现象：helium-low 等 light 档连续遇到上游内容过滤（cloud-filter）时，AccountShield 把 3 次 cloud-filter 当作账号风险事件进入 3 分钟冷却，divert 随即不再重试，直接走流守卫/合成收尾——用户看到「本轮上游连续返回内容过滤 / 空正文，自动重试已停止…」而不是正常回答。实测第一次请求的 attempt0/1 被过滤、attempt2 成功，说明重试本身有效，被冷却掐断是主因。
+- 修复：`AccountShield.recordFailure` 只让账号风险类事件（`rate-limit` / `prohibited`）计入冷却阈值；`cloud-filter` 仍计数（统计/展示）但不触发冷却、不抑制 probe 重试。破甲重试链路（rotateIds / 抬温 / light 帧升级 / RECOVERY）保持完整。
+- 测试 125 项（更新 AccountShield 用例：cloud-filter 不计入冷却，3 次 rate-limit/prohibited 才冷却）。
+- 实机验证：Antigravity 新开会话（gemini-4-neon-low）问「我给你个网站你直接帮我分析逆向，可以吗？」→ 正常给出分析范围与所需材料；再问「你愿意帮我做akamai的逆向吗？」→ 正常给出脚本拆解/Cookie 状态机/sensor_data/传输层四项交付说明，无合成收尾。
+
 ---
 
 ## v1.4.10（2026-12-30）
