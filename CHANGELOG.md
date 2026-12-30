@@ -49,6 +49,13 @@
 ### 测试
 - 123 项（+4：卸载盲区/缓存、项目覆盖、maxPromptTokens、热词探测不误伤）。
 
+### 追加修复（同日）：上游拦截帧导致宿主自动重试循环（「工作中」不结束）
+- 现象：破甲开启、模型为 light 档（如 gemini-helium-low）时，上游在流中/流尾返回拦截帧（blockReason / finishReason SAFETY / blocked by Gemini's filters / 空正文只有 thought）；宿主看到后整轮自动重试，每轮 divert 又 probe 重试 3 次，最终 GIVEUP 把拦截/空响应原样直通 → 宿主再重试 → 无限循环，界面一直「工作中」，只能手动停止。
+- 修复 1（流守卫 `makeBlockGuard`）：probe 放行后的续流、以及 probeGate 关闭时的直通流，逐行检查并丢弃带拦截标记的帧；丢弃后若已有可见正文补一个正常 `finishReason: STOP` 收尾帧，若没有任何可见正文则写一条可见的合成收尾提示（「本轮上游连续返回内容过滤 / 空正文，自动重试已停止…」），让宿主把本轮当作正常结束，不再自动重试。插件禁用/旁路模式不启用守卫（保持原样透传）。
+- 修复 2（PROBE-GIVEUP）：所有档都失败后不再直通拦截/空响应（避免宿主再重试），改为合成可见收尾帧并结束本轮；probe 重试次数、换号/抬温/block-recovery 等破甲逻辑不变。
+- 修复 3：probe 的 `blockedBody` 判定加入 `finishReason: SAFETY/RECITATION/BLOCKLIST/PROHIBITED_CONTENT/SPII`，与流守卫同一套标记。
+- 测试 125 项（+2：流守卫丢弃拦截帧、GIVEUP 合成收尾）。
+
 ---
 
 ## v1.4.10（2026-12-30）
