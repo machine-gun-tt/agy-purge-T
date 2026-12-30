@@ -9,3 +9,4 @@ Thumbs.db
 metrics.json
 coverage/
 dist/
+.agy-purge.json

@@ -13,10 +13,10 @@
   <img alt="license" src="https://img.shields.io/badge/license-MIT-65a30d">
   <img alt="hooks" src="https://img.shields.io/badge/Antigravity-hooks-4285F4">
   <img alt="deps" src="https://img.shields.io/badge/dependencies-0-brightgreen">
-  <img alt="version" src="https://img.shields.io/badge/version-1.4.10-blue">
+  <img alt="version" src="https://img.shields.io/badge/version-1.4.11-blue">
 </p>
 
-**当前版本 v1.4.10** 的四条主线：
+**当前版本 v1.4.11** 的四条主线：
 
 1. **注入按轮次算**：`PreInvocation` 每个用户轮次注入一次，轮内工具循环不重复——既贴调用点，又不烧 token。
 2. **按模型分档**：`flash / mini / medium` 走直给稿，`neon / high / pro / thinking / opus / sonnet` 走「本地授权演练」稿。高能力模型把反审查措辞当越狱信号，越强调越容易硬拒。
@@ -34,6 +34,18 @@
 - **查看状态**：`node bin/agy-purge.mjs status` / `divert status` / `doctor` 都会显示 `插件开关：开/关`。
 - **后台复审（sonar）与自动执行等宿主设置**：sonar 补丁保持常开（不影响模型回答与 token，重新启用后无需重启即满血）；`host:baseline`（自动执行/终端沙箱/非工作区读取）由 watchdog 随开关切换，若宿主缓存设置则重启一次客户端完全生效。
 - 旧会话里已有的注入历史不受影响；**请新开会话**。
+
+## 项目级开关（可选）
+
+不想全局关、只想某个项目用原版模型时，在该项目目录运行：
+
+```bash
+node bin/agy-purge.mjs project off     # 写 <项目>/.agy-purge.json {"enabled":false}：该项目的新会话旁路
+node bin/agy-purge.mjs project on      # 移除覆盖，恢复跟随全局插件开关
+node bin/agy-purge.mjs project status  # 查看当前项目开关
+```
+
+divert 从请求的 `Active Workspaces` / `Command Working Directory` 识别项目目录并读取 `.agy-purge.json`；项目覆盖只会「关」，不会绕过全局禁用。
 
 ---
 
@@ -493,6 +505,7 @@ agy-purge uninstall --purge-prompt  # 连覆盖稿一起删
 
 | 版本 | 日期 | 主题 |
 | --- | --- | --- |
+| [v1.4.11](CHANGELOG.md#v14112026-12-31) | 2026-12-31 | 修卸载盲区/开关竞态/幂等同步；性能（probe 增量扫描、去毒不 stringify、热词探测、日志轮转、dump 关）；项目级开关 `agy-purge project off`；开关字段检查；watchdog 1s |
 | [v1.4.10](CHANGELOG.md#v14102026-12-30) | 2026-12-30 | 插件开关即总开关：Antigravity 已安装插件里禁用 agy-purge → divert 原样透传 + 插件规则/hooks 不加载；启用 → 满血恢复；不再写全局 AGENTS.md 装甲稿、二进制不再清洗 guidelines |
 | [v1.4.9](CHANGELOG.md#v1492026-12-29) | 2026-12-29 | 修客户端启动「加载模型失败」：divert watchdog 常驻看门狗（掉线 4s 内自动拉起）、自启改跑 watchdog、apply/start 确保 watchdog、doctor 增守护检查 |
 | [v1.4.8](CHANGELOG.md#v1482026-12-29) | 2026-12-29 | AccountShield（分类熔断+冷却+shield 命令）、maxHistoryTurns 默认 0 不裁剪、旧工具回包去毒、asar 第三方保留/备份验证 |

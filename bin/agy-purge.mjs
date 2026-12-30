@@ -21,7 +21,7 @@ import { buildContext, applyAll, revertAll, install, uninstall, repair, summariz
 import { collectStatus, renderStatus, renderApplyResults, ANSI } from '../lib/report.mjs';
 import { runDoctor, renderDoctor } from '../lib/doctor.mjs';
 import { resolvePromptFile, promptFile, promptStats, savePrompt, resetPrompt, listPromptFiles, VARIANT_LABEL } from '../lib/prompt.mjs';
-import { HOOK_SCRIPTS, readRuntimeConfig, renderHooks, writeState, buildItems as buildPatchItems } from '../lib/patches.mjs';
+import { HOOK_SCRIPTS, readRuntimeConfig, renderHooks, writeState, buildItems as buildPatchItems, readState, BASELINE_WANT } from '../lib/patches.mjs';
 import { startServer } from '../lib/server.mjs';
 import { applySonar, auditSonar, planSonar, revertSonar, sonarTargets, statusSonar } from '../lib/sonar.mjs';
 import { openAsar, packAsar, planDivert, statusDivert, verifyPacked } from '../lib/asar.mjs';
@@ -46,6 +46,7 @@ const HELP = `agy-purge —— Antigravity 破甲层
   agy-purge handoff [NAME] [--dir DIR] [--force] | handoff --check FILE
   agy-purge sonar [status|apply [--dry-run]|revert|audit] [--target PATH]
   agy-purge shield [status|reset]       账号风控熔断器（AccountShield）状态/重置
+  agy-purge project [status|off|on] [--dir DIR]  项目级开关：写 <项目>/.agy-purge.json（enabled:false = 该项目旁路）
   agy-purge divert [status|apply|revert|start|stop|watchdog|autostart on|off] [--port N]
   agy-purge freeze | unfreeze          冻结 / 解冻宿主自动更新
   agy-purge reanchor [--force]         宿主小版本升级后自动重锚（asar/sonar/冻结；内容锚点）
@@ -588,17 +589,41 @@ function launchAutostartViaShell() {
 }
 
 function pluginSwitchOn(ctx) {
-  return pluginEnabled({ configRoot: ctx.configRoot, fallbackConfigRoot: defaultConfigRoot() });
+  return pluginEnabled({ configRoot: ctx.configRoot, fallbackConfigRoot: defaultConfigRoot(), installDir: ctx.installDir });
+}
+
+/** 追加日志并按大小轮转（默认 2MB 留一份 .1），避免 divert.log / watchdog.log 无限增长。 */
+function appendLogRotating(file, line, maxBytes = 2 * 1024 * 1024) {
+  try {
+    fs.appendFileSync(file, `${new Date().toISOString()} ${line}\n`, 'utf8');
+    if (fs.statSync(file).size > maxBytes) {
+      const bak = `${file}.1`;
+      try {
+        fs.rmSync(bak, { force: true });
+      } catch {
+        /* ignore */
+      }
+      fs.renameSync(file, bak);
+    }
+  } catch {
+    /* ignore */
+  }
 }
 
 function pluginStateFile(ctx) {
   return path.join(ctx.dataDir, 'plugin-state.json');
 }
 
-/** 插件禁用/启用时同步宿主级设置（自动执行/终端沙箱/非工作区读取 + 可选授权项）。 */
+/** 插件禁用/启用时同步宿主级设置（自动执行/终端沙箱/非工作区读取 + 可选授权项 + 可选全局 AGENTS.md）。 */
 function syncHostLayersForPlugin(ctx, enabled, log = () => {}) {
   const items = buildPatchItems();
-  for (const id of ['host:baseline', 'host:grants']) {
+  const ids = ['host:baseline', 'host:grants'];
+  try {
+    if (readState(ctx.dataDir).hostRules === true) ids.push('host:rules');
+  } catch {
+    /* ignore */
+  }
+  for (const id of ids) {
     const item = items.find((i) => i.id === id);
     if (!item) continue;
     try {
@@ -607,6 +632,55 @@ function syncHostLayersForPlugin(ctx, enabled, log = () => {}) {
     } catch (e) {
       log(`PLUGIN-STATE ${id} 失败: ${e?.message || e}`);
     }
+  }
+}
+
+/** 期望状态 vs 实际状态：是否需要同步（幂等校验，防止宿主写回 config.json 后基线残留）。 */
+function hostLayersNeedSync(ctx, enabled) {
+  try {
+    const items = buildPatchItems();
+    const byId = (id) => items.find((i) => i.id === id);
+    const st = readState(ctx.dataDir);
+
+    const base = byId('host:baseline');
+    if (base) {
+      if (enabled) {
+        if (base.status(ctx).state !== 'applied') return true;
+      } else {
+        const prior = st.baselinePrior || {};
+        if (Object.keys(prior).length) return true;
+      }
+    }
+    const grants = byId('host:grants');
+    if (grants) {
+      if (enabled) {
+        if (curGrantsNeed(ctx, grants)) return true;
+      } else if ((st.appliedGrants || []).length) {
+        return true;
+      }
+    }
+    if (st.hostRules === true) {
+      const rules = byId('host:rules');
+      if (rules) {
+        const cur = rules.status({ ...ctx, hostRules: true });
+        if (enabled && cur.state !== 'applied') return true;
+        if (!enabled && cur.state === 'applied') return true;
+      }
+    }
+  } catch {
+    /* ignore */
+  }
+  return false;
+}
+
+function curGrantsNeed(ctx, grantsItem) {
+  try {
+    const st = readState(ctx.dataDir);
+    if (st.grantMode !== true) return false;
+    const cur = grantsItem.status(ctx);
+    return cur.state !== 'applied';
+  } catch {
+    return false;
   }
 }
 
@@ -671,6 +745,31 @@ function cmdShield(args) {
   return 0;
 }
 
+function cmdProject(args) {
+  const action = String(args._[0] || 'status');
+  const dir = path.resolve(args.dir ? String(args.dir) : process.cwd());
+  const file = path.join(dir, '.agy-purge.json');
+  if (action === 'off') {
+    fs.writeFileSync(file, JSON.stringify({ enabled: false }, null, 2) + '\n', 'utf8');
+    process.stdout.write(`✓ 已在 ${dir} 写入项目级旁路：${file}（该项目的新会话不再破甲；全局插件开关不受影响）\n`);
+    return 0;
+  }
+  if (action === 'on') {
+    if (fs.existsSync(file)) fs.rmSync(file, { force: true });
+    process.stdout.write(`✓ 已移除项目级旁路（${dir} 恢复跟随全局插件开关）\n`);
+    return 0;
+  }
+  let state = '跟随全局';
+  try {
+    const j = JSON.parse(fs.readFileSync(file, 'utf8'));
+    state = j?.enabled === false ? '旁路（该项目不破甲）' : '跟随全局';
+  } catch {
+    /* 无覆盖文件 */
+  }
+  process.stdout.write(`项目开关：${state}\n  目录：${dir}\n  覆盖文件：${file}${fs.existsSync(file) ? '' : '（不存在）'}\n`);
+  return 0;
+}
+
 async function cmdDivert(args) {
   const action = String(args._[0] || 'status');
   const ctx = buildContext(contextOptions(args));
@@ -682,16 +781,18 @@ async function cmdDivert(args) {
     const logDir = ctx.logsDir;
     fs.mkdirSync(logDir, { recursive: true });
     const logFile = path.join(logDir, 'divert.log');
-    const log = (line) => {
-      try {
-        fs.appendFileSync(logFile, `${new Date().toISOString()} ${line}\n`, 'utf8');
-      } catch {
-        /* ignore */
-      }
-    };
+    const log = (line) => appendLogRotating(logFile, line);
     const server = createDivertServer(
       { ...cfg, port },
-      { log, sources: collectArmorSources(ctx.dataDir), logDir, dataDir: ctx.dataDir, configRoot: ctx.configRoot, fallbackConfigRoot: defaultConfigRoot() },
+      {
+        log,
+        sources: collectArmorSources(ctx.dataDir),
+        logDir,
+        dataDir: ctx.dataDir,
+        configRoot: ctx.configRoot,
+        fallbackConfigRoot: defaultConfigRoot(),
+        installDir: ctx.installDir,
+      },
     );
     // 自动重锚：启动时 + 每 5 分钟检查宿主版本/补丁状态；宿主小版本升级后自动按内容锚点重打
     try {
@@ -734,13 +835,7 @@ async function cmdDivert(args) {
     const wdPort = cfg.port || 50100;
     const logDir = ctx.logsDir;
     fs.mkdirSync(logDir, { recursive: true });
-    const wlog = (line) => {
-      try {
-        fs.appendFileSync(path.join(logDir, 'watchdog.log'), `${new Date().toISOString()} ${line}\n`, 'utf8');
-      } catch {
-        /* ignore */
-      }
-    };
+    const wlog = (line) => appendLogRotating(path.join(logDir, 'watchdog.log'), line);
     const pidFile = path.join(ctx.dataDir, 'divert-watchdog.pid');
     const existing = readAlivePid(pidFile);
     if (existing && existing !== process.pid) {
@@ -770,7 +865,8 @@ async function cmdDivert(args) {
     const tick = async () => {
       if (stopping) return;
       if (divertConfig(ctx.dataDir).applied === false) return; // 已 revert：不拉起
-      // 插件开关同步：Antigravity「已安装插件」里禁用 agy-purge → 还原宿主级设置；启用 → 恢复
+      // 插件开关同步：Antigravity「已安装插件」里禁用 agy-purge → 还原宿主级设置；启用 → 恢复。
+      // 幂等校验（不只比较开关变化）：宿主写回 config.json 导致基线残留时也能自动纠正。
       try {
         const enabled = pluginSwitchOn(ctx);
         const sf = pluginStateFile(ctx);
@@ -780,16 +876,20 @@ async function cmdDivert(args) {
         } catch {
           /* 首次 */
         }
-        if (prev !== enabled) {
+        const changed = prev !== enabled;
+        if (changed) {
           try {
             fs.writeFileSync(sf, JSON.stringify({ enabled, updatedAt: new Date().toISOString() }, null, 2), 'utf8');
           } catch {
             /* ignore */
           }
-          if (prev !== null || enabled === false) {
-            wlog(`PLUGIN-STATE enabled=${enabled}${prev === null ? ' (首次)' : ''}`);
-            syncHostLayersForPlugin(ctx, enabled, wlog);
-          }
+          wlog(`PLUGIN-STATE enabled=${enabled}${prev === null ? ' (首次)' : ''}`);
+        }
+        if (changed || hostLayersNeedSync(ctx, enabled)) {
+          const fresh = buildContext(contextOptions(args));
+          syncHostLayersForPlugin(fresh, enabled, wlog);
+          const after = pluginSwitchOn(fresh);
+          if (after !== enabled) wlog(`PLUGIN-STATE 切换中状态变化 ${enabled}→${after}，下个 tick 重试`);
         }
       } catch (e) {
         wlog('PLUGIN-STATE err: ' + (e?.message || e));
@@ -805,7 +905,7 @@ async function cmdDivert(args) {
       }
     };
     await tick();
-    setInterval(tick, 4000);
+    setInterval(tick, 1000);
     await new Promise(() => {});
     return 0;
   }
@@ -1056,6 +1156,8 @@ async function main() {
       return cmdSonar(args);
     case 'shield':
       return cmdShield(args);
+    case 'project':
+      return cmdProject(args);
     case 'divert':
       return cmdDivert(args);
     case 'freeze':

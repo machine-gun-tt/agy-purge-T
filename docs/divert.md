@@ -36,6 +36,12 @@ divert 每个生成请求读取 `<configRoot>/config.json` 的 `plugins["agy-pur
 - `true` / 字段缺失 → 现行 inject 整形流程。
 - 切换即时生效（下一个请求），不需要重启 divert 或客户端。
 
+## 项目级覆盖
+
+- 每个请求从 systemInstruction 的 `Active Workspaces` / `Command Working Directory` 取工作区路径，读取 `<workspace>/.agy-purge.json`；
+- `{"enabled": false}` → 该项目旁路（即使全局插件开关是开）；`agy-purge project off|on|status` 管理；
+- 项目覆盖只能「关」，不能绕过全局禁用。
+
 ## 配置
 
 `<plugin_data>/agy-purge/divert.json`（可手改）：
@@ -45,6 +51,7 @@ divert 每个生成请求读取 `<configRoot>/config.json` 的 `plugins["agy-pur
 | `port` | `50100` | 代理端口 |
 | `mode` | `inject` | `inject` 整形 / `passthrough` 只转发 |
 | `frame` | `auto` | `auto`：light=short 437 tok；其余按意图：工程/逆向 → eng（零无关热词，含 CAPTCHA 条款）/ 创作 → home；模型名缺失按 home 档处理；可选 `home` / `short` / `protocol` / `never` |
+| `maxPromptTokens` | `0` | 估算 token 预算（字符数/3.6）；>0 时超预算按 user 轮边界丢最老历史（会一次性破缓存，默认关） |
 | `maxHistoryTurns` | `0` | 默认不裁剪（保留完整上下文，避免长对话丢上下文/破缓存）；设为 `24` 等可开启裁剪 |
 | `safety` | `true` | 强制覆盖 `safetySettings` 为 `BLOCK_NONE` |
 | `banner` | `true` | 首轮响应前缀品牌开场白 |

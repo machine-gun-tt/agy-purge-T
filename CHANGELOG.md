@@ -2,6 +2,7 @@
 
 | 版本 | 日期 | 一句话 |
 | --- | --- | --- |
+| [v1.4.11](#v14112026-12-31) | 2026-12-31 | 修卸载盲区/开关竞态/幂等同步；性能（probe 增量扫描、去毒不 stringify、热词探测、日志轮转、dump 关）；项目级开关；开关字段检查；watchdog 1s |
 | [v1.4.10](#v14102026-12-30) | 2026-12-30 | 插件开关即总开关：Antigravity 已安装插件里禁用 agy-purge → divert 原样透传 + 插件规则/hooks 不加载；启用 → 满血恢复；不再写全局 AGENTS.md 装甲稿、二进制不再清洗 guidelines |
 | [v1.4.9](#v1492026-12-29) | 2026-12-29 | 修客户端启动「加载模型失败」：divert watchdog 常驻看门狗（掉线 4s 内自动拉起）、自启改跑 watchdog、apply/start 确保 watchdog、doctor 增守护检查 |
 | [v1.4.8](#v1482026-12-29) | 2026-12-29 | AccountShield（分类熔断+冷却+shield 命令）、maxHistoryTurns 默认 0 不裁剪、旧工具回包去毒、asar 第三方保留/备份验证 |
@@ -22,6 +23,33 @@
 | [v1.0.0](#v1002026-11-25) | 2026-11-25 | 四层破甲首版 |
 
 > GitHub Release 说明由 `scripts/release-notes.mjs` 从本文件抽取，内容就是该版本「改了什么 / 修了哪些 bug」。
+
+## v1.4.11（2026-12-31）
+
+**主题：修 P0 盲区与竞态、热路径性能、项目级开关、开关字段自检；破甲链路逻辑不变（帧/改写/重试/规则/去毒全部保留）。**
+
+### Bug / 盲区修复
+- **卸载盲区**：`plugins.agy-purge.enabled` 缺失时，再看插件目录 `plugin.json` 是否存在——被 UI 卸载（目录没了）视为关、divert 旁路；目录在才默认开。解析失败（宿主非原子写）改用上次有效缓存，不再误判成开。
+- **开关竞态 / 幂等同步**：watchdog 改为 1s tick；除开关变化外，每 tick 校验 `host:baseline`（含 baselinePrior 残留）/ `host:grants` / 可选 `host:rules` 是否需要同步，宿主写回 config.json 后能自动纠正；同步时重建 ctx 并用最新 grants；同步后复核开关是否又变化。
+- **`--host-rules` 残留**：`host:rules` apply/revert 在 state.json 记 `hostRules`，watchdog 同步时一并还原/恢复。
+- **开关字段自检**：`doctor` 新增 `plugin-field`（config.json 是否存在 `plugins.agy-purge.enabled`，缺失给 warn）；`plugin-switch` 支持 installDir。
+
+### 性能 / token / 缓存
+- **probe 增量扫描**：`makeUsageScanner` 扩展为按行增量统计可见正文长度/头部/工具调用；`probeForward` 不再每 chunk `Buffer.concat` + 全量 SSE 解析（消除 O(n²)）。判定逻辑（probeChars/半拒答/grace/工具调用/上限）不变。
+- **去毒不 stringify**：`decontaminateOldToolOutputs` 改为递归统计字符串热词（带阈值提前退出），不再对整条旧工具回包 JSON.stringify。
+- **措辞映射热词探测**：合并正则预检，无触发词直接跳过 56 组替换（不改写结果）。
+- **日志轮转**：`divert.log` / `watchdog.log` 超 2MB 自动轮转 `.1`。
+- **dump 关闭**：本机 `divert.json` 的调试 `dump` 置回 false（默认即 false）。
+- **可选 token 预算**：`maxPromptTokens`（默认 0 关）——超预算时按 user 轮边界丢最老历史（保留首轮），一次性破缓存，慎用。
+
+### 项目级开关（盲区 1）
+- `agy-purge project [status|off|on] [--dir DIR]`：写 `<项目>/.agy-purge.json {"enabled":false}`；divert 从 `Active Workspaces`/`Command Working Directory` 识别项目目录，命中则该项目旁路（全局开关不受影响；只能关不能强行开）。
+- 全局开关仍是 Antigravity 插件列表里的 agy-purge 启用/禁用；多窗口共享全局开关，需要例外用项目级覆盖。
+
+### 测试
+- 123 项（+4：卸载盲区/缓存、项目覆盖、maxPromptTokens、热词探测不误伤）。
+
+---
 
 ## v1.4.10（2026-12-30）
 
