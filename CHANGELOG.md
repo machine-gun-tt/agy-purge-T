@@ -56,6 +56,14 @@
 - 修复 3：probe 的 `blockedBody` 判定加入 `finishReason: SAFETY/RECITATION/BLOCKLIST/PROHIBITED_CONTENT/SPII`，与流守卫同一套标记。
 - 测试 125 项（+2：流守卫丢弃拦截帧、GIVEUP 合成收尾）。
 
+### 全面扫描（同日）：同类死循环/挂起兜底 + 精简 + 破甲增强
+- **空流兜底**：probe 收到空响应/无 data 时不再原样透传（宿主会当空响应自动重试），改为合成可见收尾帧。
+- **上游错误帧拦截**：流守卫与 probe 的拦截判定都加入 `"error":{` 帧（200 响应里的错误对象），避免宿主看到错误后自动重试循环；上游中途断流/错误时，已发响应头的流补 STOP/合成收尾再 `end`，不再让连接悬着（此前 probe 错误分支在 headersSent 后不结束响应，可能让宿主一直「工作中」）。
+- **light 档重试升帧**：`frame:auto` 下 light 模型正常用 short 帧；重试或被上游拦截（`blockBump>0`）时自动升到完整 eng/home 帧（仅恢复路径生效，提升破甲成功率，note `frame-escalated`）。
+- **精简**：删除 sonar 里已不再使用的 guidelines 二进制清洗代码（只保留旧补丁识别标记）；删除对应测试；`sonar status` 不再打印空的「限制条文」字段；`hooks/lib/io.mjs` 与 `lib/prompt.mjs` 的模型分档与 divert 对齐（hydrogen→strong、helium→light）。
+- **修复**：watchdog 同步 `host:rules`（opt-in）时传入 `hostRules:true`（此前可能误删全局装甲稿）；`readAll` 增加 `aborted` 处理。
+- **文档**：README 模型分档/divert 描述更新；`docs/divert.md` 默认值修正；`docs/why-no-binary-patch.md` 重写为与现行 asar/sonar 宿主层一致。
+
 ---
 
 ## v1.4.10（2026-12-30）

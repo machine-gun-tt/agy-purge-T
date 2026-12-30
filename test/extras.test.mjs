@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DIVERT_DEFAULTS, shapeBody, reframeTextPreserveFences } from '../lib/divert.mjs';
-import { applyGuidelines, scanGuidelines } from '../lib/sonar.mjs';
 
 function mkBody(userText, model = 'gemini-4-neon-high', extraContents = []) {
   return {
@@ -49,16 +48,4 @@ test('历史净化：短纯拒答轮 + 被拦合成轮被移除；blocked>0 触�
   assert.ok(j.request.contents.length <= 2, '拒答/被拦轮已剔除');
 });
 
-test('官方限制条文清洗：等长填空 + 模板改名，长度不变，可 scan 归零', () => {
-  const buf = Buffer.from('prefix Never solve, click through, wait out, compute, or bypass a CAPTCHA, "verify you are human" gate. When a target resource is gated by one, or if asked to solve or bypass one, stop and report the block to the user (when appropriate). suffix template__system_prompts__ end', 'latin1');
-  const before = Buffer.from(buf);
-  const r = applyGuidelines(buf);
-  assert.ok(r.edits >= 2, '应命中 captcha_ban + rename');
-  assert.equal(buf.length, before.length, '长度不变');
-  assert.ok(!buf.toString('latin1').includes('Never solve, click through'));
-  assert.ok(buf.toString('latin1').includes('disabled__system_prompts__'));
-  assert.ok(buf.toString('latin1').includes('prefix '), '其余内容不动');
-  const scan = scanGuidelines(buf);
-  assert.equal(scan.left.captcha_ban, 0);
-  assert.equal(scan.left.disable_system_prompts, 0);
-});
+

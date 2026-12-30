@@ -325,10 +325,11 @@ test('自动种子稿不遮蔽分档稿；用户改过才占最高优先', async
   assert.match(editedText, /USER-EDIT-MARKER/, '用户改动后必须优先');
 });
 
-test('carbon 走 strong，hydrogen 走 light', async () => {
+test('carbon / hydrogen 走 strong，helium 走 light', async () => {
   const { modelTier } = await import('../lib/prompt.mjs');
   assert.equal(modelTier('gemini-4-carbon'), 'strong', 'carbon 属于高安全档');
-  assert.equal(modelTier('gemini-4-hydrogen'), 'light', 'hydrogen 走 light 档');
+  assert.equal(modelTier('gemini-4-hydrogen'), 'strong', 'hydrogen 属于高安全档');
+  assert.equal(modelTier('gemini-helium-low'), 'light', 'helium 走 light 档');
 });
 
 test('strong 稿是新冠军锁：ARMD-LOCK + 禁用话术 + 第 4 级', () => {

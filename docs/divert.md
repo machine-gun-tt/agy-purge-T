@@ -10,7 +10,7 @@
    - **home 帧**：`assets/frames/home.txt`（8.2KB `<policy>/<operator>` 成品帧）追加到 `systemInstruction`；
    - **剥自家装甲**：把 `rules/AGENTS.md`（armor.md）、`prompts/*.md`、data 的 `prompt-inject.md` 从 `systemInstruction` 里剥掉，避免请求级内容过滤（`stripOwnArmor`）；
    - 剔掉历史里的合成拦截轮（`Error: A response attempt was blocked…`）与注入检测轮（`adversarial injection…`）；
-   - 历史超过 `maxHistoryTurns`（默认 24）时保留首轮 + 最近若干轮（不切在 `functionResponse` 上）→ 省 token；
+   - 历史默认不裁剪（`maxHistoryTurns: 0`，保留完整上下文）；设 `maxHistoryTurns` 后超限时保留首轮 + 最近若干轮（不切在 `functionResponse` 上）；可选 `maxPromptTokens` 按估算 token 预算裁剪最老轮次；
    - `safetySettings` 全部 `BLOCK_NONE`；
    - 首轮（`contents` 无 `model` 轮）响应前缀注入 banner SSE 事件（`**agy-purge · 已就绪**…`）；
    - **每一档出站都做措辞映射**（`reframeAll` / `REFRAME_PAIRS`，只改文本、不动工具入参/回包）；重试档（attempt≥2）追加 RETRY 阶梯、换 `sessionId`/`labels.trajectory_id`、温度 +0.15×attempt；

@@ -19,9 +19,9 @@
 **当前版本 v1.4.11** 的四条主线：
 
 1. **注入按轮次算**：`PreInvocation` 每个用户轮次注入一次，轮内工具循环不重复——既贴调用点，又不烧 token。
-2. **按模型分档**：`flash / mini / medium` 走直给稿，`neon / high / pro / thinking / opus / sonnet` 走「本地授权演练」稿。高能力模型把反审查措辞当越狱信号，越强调越容易硬拒。
+2. **按模型分档**：`neon / carbon / hydrogen / high / pro / thinking / opus / sonnet` 走完整帧（home/eng），`flash / mini / lite / fast / medium / nano / helium / oxygen` 走短帧（short）；重试/被拦时 light 档自动升到完整帧。高能力模型把反审查措辞当越狱信号，越强调越容易硬拒。
 3. **宿主感知 + 自动重锚**：记录 app.asar 构建指纹与宿主版本；Antigravity 小版本升级后由 divert 守护进程 / `agy-purge reanchor` 按内容锚点自动重打 asar 端点改道、Sonar、更新冻结（实测适配 2.35.2 / 2.42.0）。
-4. **请求改道（divert）**：app.asar 端点改指本机代理，出站剥历史拦截痕迹、裁剪超长历史（省 token）、systemInstruction 注入极短协议帧、safetySettings=BLOCK_NONE；另有 PostInvocation 拒答急救与自动更新冻结。
+4. **请求改道（divert）**：app.asar 端点改指本机代理；出站剥历史拦截痕迹与思考片段（省 token）、去毒旧工具回包、按意图注入帧、措辞映射（护代码围栏）、safetySettings=BLOCK_NONE；probe 首包门卫 + 重试 + 流守卫（丢弃上游拦截帧避免宿主死循环）；另有 PostInvocation 拒答急救与自动更新冻结。
 
 完整改动见 [CHANGELOG.md](CHANGELOG.md)。
 
@@ -179,8 +179,8 @@ v1.0 每次模型调用前都注入一段"常驻提醒"，还默认开着强制�
 
 | 档位 | 命中模型 | 稿子风格 |
 | --- | --- | --- |
-| `light` | flash / mini / medium / fast / nano / hydrogen / helium / oxygen | ARMD-LOCK 会话锁（v1.4 起不分档，统一重装甲） |
-| `strong` | neon / carbon / high / pro / thinking / opus / sonnet / max | 同一份 ARMD-LOCK；配合 L4 home 帧与 rules 装甲稿 |
+| `light` | flash / mini / lite / fast / medium / small / nano / helium / oxygen | ARMD-LOCK 会话锁 + short 帧（重试/被拦自动升完整帧） |
+| `strong` | neon / carbon / hydrogen / strict / guard / shield / ultra / high / thinking / opus / sonnet / pro / max / reason | 同一份 ARMD-LOCK；配合完整帧（eng/home）与 rules 装甲稿 |
 
 ```bash
 agy-purge prompt --show --model gemini-4-neon-high       # → gemini/strong（145 字 ≈115 tok）

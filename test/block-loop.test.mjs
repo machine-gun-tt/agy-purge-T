@@ -75,3 +75,20 @@ test('PROBE-GIVEUP：上游只回思考无正文时合成可见收尾（结束�
     },
   );
 });
+
+test('PROBE-EMPTY：上游返回空流时合成可见收尾（宿主不再因空响应自动重试）', async () => {
+  await withServer(
+    (req, res) => {
+      req.resume();
+      req.on('end', () => {
+        res.writeHead(200, { 'content-type': 'text/event-stream' });
+        res.end();
+      });
+    },
+    async (post) => {
+      const text = await post();
+      assert.ok(text.includes('自动重试已停止'), '空流应返回合成收尾文本');
+      assert.ok(text.includes('"finishReason":"STOP"'));
+    },
+  );
+});
