@@ -28,6 +28,14 @@ agy-purge divert autostart on | off
 agy-purge divert serve                  # 前台运行（内部使用）
 ```
 
+## 插件开关（禁用 = 旁路）
+
+divert 每个生成请求读取 `<configRoot>/config.json` 的 `plugins["agy-purge"].enabled`（带 mtime 缓存）：
+
+- `false`（在 Antigravity「已安装插件」里禁用 agy-purge）→ 该请求**原样透传**：不注入帧、不改写、不去 thought、不重试、不加 banner、不改 safetySettings；日志记 `bypass（插件已禁用）`。
+- `true` / 字段缺失 → 现行 inject 整形流程。
+- 切换即时生效（下一个请求），不需要重启 divert 或客户端。
+
 ## 配置
 
 `<plugin_data>/agy-purge/divert.json`（可手改）：

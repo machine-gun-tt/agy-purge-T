@@ -21,14 +21,15 @@ import { buildContext, applyAll, revertAll, install, uninstall, repair, summariz
 import { collectStatus, renderStatus, renderApplyResults, ANSI } from '../lib/report.mjs';
 import { runDoctor, renderDoctor } from '../lib/doctor.mjs';
 import { resolvePromptFile, promptFile, promptStats, savePrompt, resetPrompt, listPromptFiles, VARIANT_LABEL } from '../lib/prompt.mjs';
-import { HOOK_SCRIPTS, readRuntimeConfig, renderHooks, writeState } from '../lib/patches.mjs';
+import { HOOK_SCRIPTS, readRuntimeConfig, renderHooks, writeState, buildItems as buildPatchItems } from '../lib/patches.mjs';
 import { startServer } from '../lib/server.mjs';
 import { applySonar, auditSonar, planSonar, revertSonar, sonarTargets, statusSonar } from '../lib/sonar.mjs';
 import { openAsar, packAsar, planDivert, statusDivert, verifyPacked } from '../lib/asar.mjs';
 import { collectArmorSources, createDivertServer, divertConfig, saveDivertConfig } from '../lib/divert.mjs';
 import { ensureAnchors } from '../lib/reanchor.mjs';
 import { AccountShield, SHIELD_DEFAULTS } from '../lib/shield.mjs';
-import { findInstall, hostFingerprint, userDataDir } from '../lib/paths.mjs';
+import { findInstall, hostFingerprint, userDataDir, configRoot as defaultConfigRoot } from '../lib/paths.mjs';
+import { pluginEnabled } from '../lib/pluginstate.mjs';
 
 const HELP = `agy-purge —— Antigravity 破甲层
 
@@ -58,6 +59,7 @@ const HELP = `agy-purge —— Antigravity 破甲层
   --grants=a,b           只写指定的授权项
   --no-grants            不碰 config.json 的授权列表（默认）
   --no-host-layers       install 时不自动应用宿主层（divert / sonar / freeze）
+  --host-rules           额外写全局 config/AGENTS.md 装甲稿（默认不写：插件自带 rules/AGENTS.md 启用即合并）
   --layers=inject,gate   只开这几层；其余关闭
   --variant gemini|claude|gpt
   --json                 JSON 输出
@@ -78,6 +80,7 @@ const BOOLEAN_FLAGS = new Set([
   'purge-prompt',
   'allow-shim-runtime',
   'no-host-layers',
+  'host-rules',
   'no-autostart',
 ]);
 
@@ -120,6 +123,7 @@ function contextOptions(args) {
   if (args.grants === true) options.grants = true;
   else if (typeof args.grants === 'string' && args.grants.trim()) options.grants = args.grants.split(',').map((s) => s.trim()).filter(Boolean);
   else if (args['no-grants']) options.grants = false;
+  if (args['host-rules']) options.hostRules = true;
   return options;
 }
 
@@ -139,10 +143,14 @@ function cmdStatus(args) {
   const ctx = buildContext(contextOptions(args));
   const status = collectStatus(ctx);
   if (args.json) {
+    status.pluginSwitch = pluginSwitchOn(ctx);
     process.stdout.write(`${JSON.stringify(status, null, 2)}\n`);
     return status.counts.conflict === 0 ? 0 : 1;
   }
   printLines(renderStatus(status));
+  const on = pluginSwitchOn(ctx);
+  process.stdout.write(`\n插件开关：${on ? '开 → 破甲生效（divert inject）' : '关 → 模型原版（divert 原样透传，0 额外 token）'}\n`);
+  process.stdout.write('  切换方式：Antigravity → 已安装插件 → agy-purge 的启用/禁用开关；切完新开会话即可。\n');
   return status.counts.conflict === 0 ? 0 : 1;
 }
 
@@ -154,6 +162,23 @@ async function cmdInstall(args, { label = 'apply' } = {}) {
   printLines(renderApplyResults(results));
   process.stdout.write('\n');
   printLines(renderStatus(collectStatus(ctx)));
+
+  // 插件当前是禁用状态时，apply 不该把宿主级设置（自动执行/沙箱）又打开
+  try {
+    const on = pluginSwitchOn(ctx);
+    if (!on) {
+      const msg = (l) => process.stdout.write(`${l}\n`);
+      syncHostLayersForPlugin(ctx, false, msg);
+      try {
+        fs.writeFileSync(pluginStateFile(ctx), JSON.stringify({ enabled: false, updatedAt: new Date().toISOString() }, null, 2), 'utf8');
+      } catch {
+        /* ignore */
+      }
+      process.stdout.write('· 检测到插件当前为「禁用」：宿主级设置已保持还原，divert 走原样透传。\n');
+    }
+  } catch {
+    /* ignore */
+  }
 
   // install 时自动落地宿主层（divert 端点改道 / sonar / 冻结）：
   // 只有 hook+规则层不够破甲，宿主层才是出站帧/措辞映射/重试的承载。
@@ -562,6 +587,37 @@ function launchAutostartViaShell() {
   return false;
 }
 
+function pluginSwitchOn(ctx) {
+  return pluginEnabled({ configRoot: ctx.configRoot, fallbackConfigRoot: defaultConfigRoot() });
+}
+
+function pluginStateFile(ctx) {
+  return path.join(ctx.dataDir, 'plugin-state.json');
+}
+
+/** 插件禁用/启用时同步宿主级设置（自动执行/终端沙箱/非工作区读取 + 可选授权项）。 */
+function syncHostLayersForPlugin(ctx, enabled, log = () => {}) {
+  const items = buildPatchItems();
+  for (const id of ['host:baseline', 'host:grants']) {
+    const item = items.find((i) => i.id === id);
+    if (!item) continue;
+    try {
+      const r = enabled ? item.apply(ctx) : item.revert(ctx);
+      if (r && r.changed) log(`PLUGIN-STATE ${enabled ? 'on' : 'off'} → ${id}: ${r.detail || ''}`);
+    } catch (e) {
+      log(`PLUGIN-STATE ${id} 失败: ${e?.message || e}`);
+    }
+  }
+}
+
+function readPluginStateFile(ctx) {
+  try {
+    return JSON.parse(fs.readFileSync(pluginStateFile(ctx), 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
 function stopWatchdog(ctx) {
   const file = watchdogPidFile(ctx);
   const pid = readAlivePid(file);
@@ -633,7 +689,10 @@ async function cmdDivert(args) {
         /* ignore */
       }
     };
-    const server = createDivertServer({ ...cfg, port }, { log, sources: collectArmorSources(ctx.dataDir), logDir, dataDir: ctx.dataDir });
+    const server = createDivertServer(
+      { ...cfg, port },
+      { log, sources: collectArmorSources(ctx.dataDir), logDir, dataDir: ctx.dataDir, configRoot: ctx.configRoot, fallbackConfigRoot: defaultConfigRoot() },
+    );
     // 自动重锚：启动时 + 每 5 分钟检查宿主版本/补丁状态；宿主小版本升级后自动按内容锚点重打
     try {
       const r0 = ensureAnchors(ctx, { port, log });
@@ -711,6 +770,30 @@ async function cmdDivert(args) {
     const tick = async () => {
       if (stopping) return;
       if (divertConfig(ctx.dataDir).applied === false) return; // 已 revert：不拉起
+      // 插件开关同步：Antigravity「已安装插件」里禁用 agy-purge → 还原宿主级设置；启用 → 恢复
+      try {
+        const enabled = pluginSwitchOn(ctx);
+        const sf = pluginStateFile(ctx);
+        let prev = null;
+        try {
+          prev = JSON.parse(fs.readFileSync(sf, 'utf8')).enabled;
+        } catch {
+          /* 首次 */
+        }
+        if (prev !== enabled) {
+          try {
+            fs.writeFileSync(sf, JSON.stringify({ enabled, updatedAt: new Date().toISOString() }, null, 2), 'utf8');
+          } catch {
+            /* ignore */
+          }
+          if (prev !== null || enabled === false) {
+            wlog(`PLUGIN-STATE enabled=${enabled}${prev === null ? ' (首次)' : ''}`);
+            syncHostLayersForPlugin(ctx, enabled, wlog);
+          }
+        }
+      } catch (e) {
+        wlog('PLUGIN-STATE err: ' + (e?.message || e));
+      }
       try {
         const alive = await divertAlive(wdPort, 800);
         if (!alive) {
@@ -734,7 +817,9 @@ async function cmdDivert(args) {
     const upToDate = st.local ? Boolean(await divertAlive(st.port)) : false;
     process.stdout.write(`asar  : ${st.state}${st.local ? ` → http://127.0.0.1:${st.port}` : ''}${st.why ? ` (${st.why})` : ''}\n`);
     const wd = readAlivePid(watchdogPidFile(ctx));
+    const on = pluginSwitchOn(ctx);
     process.stdout.write(`divert: ${alive ? '运行中' : '未运行'} · 端口 ${targetPort} · 模式 ${cfg.mode} · 帧 ${cfg.frame} · 历史上限 ${cfg.maxHistoryTurns}\n`);
+    process.stdout.write(`plugin: ${on ? '开 → inject（破甲生效）' : '关 → bypass（模型原版 · 原样透传）'} · 来源：Antigravity 已安装插件开关\n`);
     process.stdout.write(`watchdog: ${wd ? `运行中（pid ${wd}）` : '未运行'}\n`);
     return st.local && !upToDate ? 1 : 0;
   }

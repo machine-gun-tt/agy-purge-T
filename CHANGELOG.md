@@ -2,6 +2,7 @@
 
 | 版本 | 日期 | 一句话 |
 | --- | --- | --- |
+| [v1.4.10](#v14102026-12-30) | 2026-12-30 | 插件开关即总开关：Antigravity 已安装插件里禁用 agy-purge → divert 原样透传 + 插件规则/hooks 不加载；启用 → 满血恢复；不再写全局 AGENTS.md 装甲稿、二进制不再清洗 guidelines |
 | [v1.4.9](#v1492026-12-29) | 2026-12-29 | 修客户端启动「加载模型失败」：divert watchdog 常驻看门狗（掉线 4s 内自动拉起）、自启改跑 watchdog、apply/start 确保 watchdog、doctor 增守护检查 |
 | [v1.4.8](#v1482026-12-29) | 2026-12-29 | AccountShield（分类熔断+冷却+shield 命令）、maxHistoryTurns 默认 0 不裁剪、旧工具回包去毒、asar 第三方保留/备份验证 |
 | [v1.4.7](#v1472026-12-29) | 2026-12-29 | 借鉴 v3.6.0：措辞映射护代码/系统帧、官方限制条文清洗（sonar 层）、eng 意图帧、短拒答轮清理+block-recovery、重试冷却 |
@@ -21,6 +22,20 @@
 | [v1.0.0](#v1002026-11-25) | 2026-11-25 | 四层破甲首版 |
 
 > GitHub Release 说明由 `scripts/release-notes.mjs` 从本文件抽取，内容就是该版本「改了什么 / 修了哪些 bug」。
+
+## v1.4.10（2026-12-30）
+
+**主题：把 Antigravity「已安装插件」里的启用/禁用开关变成真正的破甲总开关。**
+
+- **divert 按请求读插件开关**（`lib/pluginstate.mjs`）：读 `<configRoot>/config.json` 的 `plugins["agy-purge"].enabled`（mtime+size 缓存，每请求一次 stat）。`false` → 原样透传（不注入帧/不改写/不去 thought/不重试/不加 banner/不改 safetySettings）；`true` 或字段缺失 → 现行 inject。切换下一个请求即生效，不重启 divert/客户端。
+- **消除残留层**：
+  - `host:rules`（全局 `config/AGENTS.md` 装甲稿）默认不再写（插件自带 `rules/AGENTS.md`，启用即合并进规则集；禁用即不加载）；apply 会把旧版写入的装甲稿还原/移除；需要额外一份全局规则可加 `--host-rules`。
+  - 二进制 guidelines 清洗不再打进 `language_server.exe`（divert 的 `neutralizeCaptchaGuideline` 每个请求照常处理，破甲能力不变）；旧版（v1.4.7–v1.4.9）打过的会在 `sonar apply` 时自动从备份还原并重打（仅监控器 stub）。
+- **watchdog 同步宿主级设置**：检测到插件开关变化时还原/重写 `host:baseline`（自动执行/终端沙箱/非工作区读取）与 `host:grants`（若曾用 `--grants`）；写 `plugin-state.json` 供展示。
+- **状态显示**：`agy-purge status` / `divert status` 显示 `plugin: 开 → inject / 关 → bypass`；`doctor` 新增「插件开关」检查项。
+- 测试 119 项（+4：开关读取、divert 即时旁路/恢复、host:rules opt-in、旧 guidelines 识别）。
+
+---
 
 ## v1.4.9（2026-12-29）
 
