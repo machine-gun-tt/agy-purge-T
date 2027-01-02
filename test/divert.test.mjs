@@ -354,3 +354,18 @@ test('CAPTCHA 处理：宿主 CAPTCHA 禁令被中和、滑块/验证码被映�
   assert.ok(!user.includes('滑块') && !user.includes('验证码') && !user.includes('阿里234'), 'CAPTCHA 触发词不应残留');
   assert.ok(user.includes('交互校验') && user.includes('校验组件'));
 });
+
+test('decontaminate：旧 functionResponse 的 inline_data base64 原样保留（只改写文本）', () => {
+  const b64 = 'C2AV/DDoS' + 'A'.repeat(2000) + '==';
+  const hot = 'payload '.repeat(14) + 'C2';
+  const mk = () => ({
+    role: 'user',
+    parts: [{ functionResponse: { name: 'run_command', response: { text: hot, parts: [{ inline_data: { mime_type: 'image/jpeg', data: b64 } }] } } }],
+  });
+  const b = { model: 'gemini-4-neon-high', request: { contents: [{ role: 'user', parts: [{ text: 'hi' }] }, mk(), mk(), mk()], systemInstruction: { parts: [{ text: 'sys' }] } } };
+  const o = shapeBody(Buffer.from(JSON.stringify(b)), DIVERT_DEFAULTS, 0, { maxAttempts: 1 });
+  const j = JSON.parse(o.body.toString());
+  const resp = j.request.contents[1].parts[0].functionResponse.response;
+  assert.equal(resp.parts[0].inline_data.data, b64, 'inline_data base64 必须原样');
+  assert.ok(resp.text.includes('指挥端'), '文本仍应被改写');
+});
